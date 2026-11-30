@@ -475,6 +475,15 @@ test('broker sheet: every wanted broker listed and logged in (BL-197)', () => {
     missing: [],
     notLoggedIn: ['Finvasia'],
   });
+  // 2026-11-30: a ticked broker's quantity lines sit between its name and its badge
+  const ticked = BROKER_SHEET.replace(/ - (Rahul|Shiny)\n/g, ' - $1\n1\nx\n=\n1\n');
+  assert.deepEqual(checkBrokerSheet(ticked, ['finvasia', 'angelone']), {
+    missing: [],
+    notLoggedIn: [],
+  });
+  // ... and the next broker's badge never counts for one that is not logged in
+  const first = BROKER_SHEET.replace('Angel One - Rahul\nLOGGED IN', 'Angel One - Rahul\nLOGIN');
+  assert.deepEqual(checkBrokerSheet(first, ['angelone']).notLoggedIn, ['Angel One']);
   const gone = BROKER_SHEET.replace('Angel One - Rahul\nLOGGED IN\n', '');
   assert.deepEqual(checkBrokerSheet(gone, ['angelone']), {
     missing: ['Angel One'],

@@ -6,9 +6,9 @@ import { activateLabelIsFor, assertSheet, tickBrokers } from './broker-sheet.js'
 /**
  * Real Chromium against a stand-in of AlgoTest's "Select Broker for <name>" sheet, shaped as the
  * owner's session showed it on 2026-11-06 (read from the DOM): each broker a `grid grid-cols-4`
- * card with a read-only checkbox row, and once ticked a "Quantity Multiplier: 1 x [− n +] = n"
- * block with Decrease / Increase buttons and a number input (min 1). Skipped where no browser
- * is installed.
+ * card with a read-only checkbox row and a LOGGED IN badge, and once ticked a
+ * "1 x [− n +] = n" block between the two, with Decrease / Increase buttons and a number input
+ * (min 1). Skipped where no browser is installed.
  */
 let browser: Browser | null = null;
 let skip: string | false = false;
@@ -28,10 +28,12 @@ const SHEET = `
 <div id="sheet"><p>Select Broker for T1 · N_p80_1002</p>
   <div class="flex">
     <div class="grid grid-cols-4 gap-4 cursor-pointer" data-b="Angel One">
-      <div class="row"><input type="checkbox" readonly><div>Angel One - Rahul</div><div>LOGGED IN</div></div>
+      <div class="row"><input type="checkbox" readonly><div>Angel One - Rahul</div></div>
+      <div class="badge">LOGGED IN</div>
     </div>
     <div class="grid grid-cols-4 gap-4 cursor-pointer" data-b="Finvasia">
-      <div class="row"><input type="checkbox" readonly><div>Finvasia - Shiny</div><div>LOGGED IN</div></div>
+      <div class="row"><input type="checkbox" readonly><div>Finvasia - Shiny</div></div>
+      <div class="badge">LOGGED IN</div>
     </div>
   </div>
   <button>Cancel</button><button id="go">Activate</button>
@@ -52,9 +54,10 @@ const SHEET = `
     const render = () => {
       let q = card.querySelector('.qty');
       if (box.checked && !q) {
-        q = document.createElement('div'); q.className = 'order-last qty';
-        q.innerHTML = '<div class="flex"><span>Quantity Multiplier: 1 x</span><button aria-label="Decrease">-</button><input type="number" title="number" min="1" value="1"><button aria-label="Increase">+</button><span class="tot">= 1</span></div>';
-        card.appendChild(q);
+        q = document.createElement('div'); q.className = 'qty';
+        q.innerHTML = '<p>1 x</p><div><button aria-label="Decrease">-</button><input type="number" title="number" min="1" value="1"><button aria-label="Increase">+</button></div><p class="tot">= 1</p>';
+        // between the name and the badge, as the saved page of 2026-11-30 has it
+        card.insertBefore(q, card.querySelector('.badge'));
         const i = q.querySelector('input'); const t = q.querySelector('.tot');
         const set = (n) => { if (window.stuck) return; i.value = String(Math.max(1, n)); t.textContent = '= ' + i.value; };
         q.querySelector('[aria-label=Increase]').onclick = () => set(Number(i.value) + 1);
@@ -136,7 +139,7 @@ describe('tickBrokers when the page is slow', () => {
 
   it('still stops when the box never ticks', async (t) => {
     if (skip) return t.skip(skip);
-    const p = await open(false, 0, 5);
+    const p = await open(false, 0, 99);
     await assert.rejects(tick(p, new Map([['finvasia', 1]])), /could not tick "Finvasia - Shiny/);
     await p.context().close();
   });

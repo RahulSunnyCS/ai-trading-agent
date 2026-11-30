@@ -146,14 +146,15 @@ export async function tickBrokers(
     throw new Error(`${check.notLoggedIn.join(', ')} not LOGGED IN on the broker sheet`);
   if (!ready) throw new Error('the broker sheet did not finish loading');
   for (let attempt = 1; ; attempt++) {
-    await applyTicks(sheet, byLabel);
-    const still = await settledSheet(sheet, timing);
     try {
-      if (!still) throw new Error('the broker sheet kept changing');
+      // the page can tick or blank a box while this is clicking: its errors are tried again too
+      await applyTicks(sheet, byLabel);
+      if (!(await settledSheet(sheet, timing))) throw new Error('the broker sheet kept changing');
       await assertSheet(sheet, lots);
       return;
     } catch (error) {
       if (attempt >= ATTEMPTS) throw error;
+      await settledSheet(sheet, timing);
     }
   }
 }
