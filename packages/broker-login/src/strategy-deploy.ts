@@ -16,7 +16,7 @@ import {
   readAutomation,
   uploadBooks,
 } from './automation-settings.js';
-import { activateLabelIsFor, tickBrokers } from './broker-sheet.js';
+import { activateLabelIsFor, assertSheet, tickBrokers } from './broker-sheet.js';
 import { normalizePhone, readTelegramConfig } from './config.js';
 import { automationForSession, sessionFor } from './day-type.js';
 import {
@@ -159,6 +159,8 @@ async function deployOne(
     await sheet.waitFor({ state: 'hidden', timeout: 15_000 });
     throw new TooLate('TOO LATE: its entry minute came while choosing brokers, not activated');
   }
+  // the page may have changed a tick or a number since: read both once more before Activate
+  await assertSheet(sheet, lots);
   const go = livePage.brokerSheetActivate(sheet);
   const label = (await go.innerText()).trim();
   if (!activateLabelIsFor(label, brokers.length))
