@@ -7,9 +7,9 @@ Guidance for coding agents working in `apps/scheduler` (`@ata/scheduler`).
 One home for every recurring job (BL-012, done 2026-10-28): broker logins, the Friday momentum
 runs, the evening options collection, contract notes, the AlgoTest/Quantiply jobs, backups and
 the alert-only maintenance checks. It replaced the one-plist-per-job launchd setup. Every run is
-recorded, and missed or failed runs raise a Telegram alert at once. launchd only keeps this
+recorded, and missed or failed runs raise a Telegram alert at once. launchd keeps this
 process alive (`deploy/launchd/jobs/com.ai-trading-agent.scheduler.plist`, installed and running
-as `com.ai-trading-agent.scheduler`); jobs run from the main
+as `com.ai-trading-agent.scheduler`; a stalled loop is the watchdog's, below); jobs run from the main
 checkout's working tree, so its checked-out branch is the code that runs (the morning
 summary flags anything but `main`).
 

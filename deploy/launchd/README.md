@@ -1,6 +1,7 @@
 # Laptop scheduler (launchd)
 
-One LaunchAgent, `com.ai-trading-agent.scheduler`, keeps the scheduler running
+One LaunchAgent, `com.ai-trading-agent.scheduler`, keeps the scheduler running (a second,
+[the watchdog](#the-scheduler-watchdog), restarts one that stops ticking)
 (`apps/scheduler`, BL-012). The jobs themselves — times, commands, retries,
 catch-up windows — live in [`apps/scheduler/src/jobs.ts`](../../apps/scheduler/src/jobs.ts),
 not in plists. See [`apps/scheduler/CLAUDE.md`](../../apps/scheduler/CLAUDE.md).
@@ -48,12 +49,16 @@ the scheduler.
 `com.ai-trading-agent.scheduler-watchdog` runs `apps/scheduler/src/watchdog.ts` every 2 minutes.
 KeepAlive restarts the scheduler only when its process exits; on 2026-11-30 the process stayed up
 while its timer stopped, and nothing ran for eleven hours. The loop now writes `heartbeat.json`
-(scheduler state folder) after every tick. A heartbeat older than 3 minutes, still unchanged after
+(scheduler state folder) after every tick. A heartbeat older than 6 minutes, still unchanged after
 90 more seconds awake, is a stall:
 
 - no job running: the scheduler is restarted (`launchctl kickstart -k`) and Telegram says so;
-- a job running: Telegram says so, and the restart waits for it, at most 20 minutes. A step already
-  started keeps running after the restart; that job's later steps and retries do not;
+- work running (an open run, a stop-button square-off, or a history that cannot be read):
+  Telegram says so, and the restart waits for it, at most 20 minutes. A subprocess step already
+  started keeps running after the restart; in-process work (the backup, the summaries) does not,
+  nor do later steps and retries, and an open run's slot is not run again;
+- the restart is written to `watchdog.json` first; if that fails, nothing is restarted;
+- a message Telegram refuses is kept and sent by a later run;
 - one restart per stall: if the heartbeat never advances, a second alert and no more restarts
   (a restart launchd refuses is tried again every run, reported once).
 

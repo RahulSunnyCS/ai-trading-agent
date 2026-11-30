@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { readHeartbeat, writeHeartbeat } from '../heartbeat.js';
 import { History } from '../history.js';
 import { startLoop } from '../loop.js';
-import { type WatchdogState, checkOnce } from '../watchdog.js';
+import { type WatchdogState, checkOnce, deliver, runningWork } from '../watchdog.js';
 
 const T0 = Date.parse('2026-11-30T04:00:00Z');
 
@@ -22,6 +22,7 @@ function world(options: { ageMin?: number | null; running?: string[]; restartErr
     /** Tick during the confirm wait, as a healthy loop does after a wake. */
     ticksOnSleep: false,
     state: {} as WatchdogState,
+    saveError: false,
   };
   const run = async () => {
     const result = await checkOnce({
@@ -40,6 +41,9 @@ function world(options: { ageMin?: number | null; running?: string[]; restartErr
         w.alerts.push(text);
       },
       state: w.state,
+      save: () => {
+        if (w.saveError) throw new Error('disk full');
+      },
     });
     w.state = result.state;
     return result.verdict;
@@ -96,7 +100,7 @@ describe('watchdog', () => {
     await run();
     w.clock += 20 * 60_000;
     expect(await run()).toBe('restarted');
-    expect(w.alerts.at(-1)).toContain('Was running: rotation-live-board');
+    expect(w.alerts.at(-1)).toContain('Open at the restart: rotation-live-board');
   });
 
   it('restarts only once for a heartbeat that never advances', async () => {
@@ -123,6 +127,30 @@ describe('watchdog', () => {
     expect(await run()).toBe('restart-failed');
     expect([w.restarts, w.alerts.length]).toEqual([2, 1]);
     expect(w.alerts[0]).toContain('no such service');
+  });
+});
+
+describe('watchdog safeguards', () => {
+  it('does not restart when it cannot write down that it did', async () => {
+    const { w, run } = world({});
+    w.saveError = true;
+    expect(await run()).toBe('restart-failed');
+    expect(w.restarts).toBe(0);
+    expect(w.alerts[0]).toContain('could not be written');
+  });
+
+  it('counts a square-off and an unreadable history as running', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'watchdog-'));
+    const db = join(dir, 'scheduler.db');
+    expect(runningWork(db, () => true)).toEqual(['stop-button square-off']);
+    expect(runningWork(join(dir, 'no', 'such.db'), () => false)).toEqual([
+      'unknown (run history unreadable)',
+    ]);
+  });
+
+  it('keeps a message Telegram refused', async () => {
+    const unsent = await deliver(['a', 'b'], async (text) => (text === 'a' ? 'failed' : 'sent'));
+    expect(unsent).toEqual(['a']);
   });
 });
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { telegramSink } from './alerts.js';
+import { registerSecret, sendText } from '@trading/notify';
 import { jobEnv } from './env.js';
 import { type Heartbeat, readHeartbeat } from './heartbeat.js';
 import { History, rowAlive } from './history.js';
@@ -13,7 +13,9 @@ import { stateDir } from './stop-hold.js';
  * its own short-lived process (com.ai-trading-agent.scheduler-watchdog), and it waits with
  * `Bun.sleepSync`, so it depends on none of the timers that stalled.
  */
-const STALE_MS = 3 * 60_000;
+// Above the longest a builtin can block the event loop: the morning summary's `spawnSync`
+// calls, a minute each at worst.
+const STALE_MS = 6 * 60_000;
 /** A stalled heartbeat is read again this many times, this far apart, before acting. */
 const CONFIRM_STEPS = 9;
 const CONFIRM_STEP_MS = 10_000;
@@ -44,6 +46,8 @@ export interface WatchdogDeps {
   restart: () => string | null;
   alert: (text: string) => Promise<void>;
   state: WatchdogState;
+  /** Write the state down before a restart; throws when it cannot. */
+  save: (state: WatchdogState) => void;
 }
 
 export type Verdict =
@@ -119,7 +123,15 @@ export async function checkOnce(
     return { verdict: 'waiting', state };
   }
 
-  const error = deps.restart();
+  // Written first: without a record of this restart the next run would restart again, and an
+  // unwritable state folder is also what leaves a healthy scheduler with an old heartbeat.
+  let error: string | null;
+  try {
+    deps.save({ ...state, restarted: true });
+    error = deps.restart();
+  } catch (failure) {
+    error = `the watchdog's state could not be written, so it did not restart: ${String(failure)}`;
+  }
   if (error) {
     // Not marked restarted: the next run tries again, saying so only once.
     if (!state.failedAlerted) {
@@ -137,11 +149,48 @@ export async function checkOnce(
       ...head,
       'Slots it missed are caught up or reported missed, as after a sleep. Check the Jobs page.',
       ...(running.length
-        ? [`Was running: ${running.join(', ')}. Any later steps of it did not run.`]
+        ? [
+            '',
+            `Open at the restart: ${running.join(', ')}.`,
+            'Their slots will NOT run again. A step already started may still finish; later steps, and a job still waiting its turn, did not run. Check each one.',
+          ]
         : []),
     ].join('\n'),
   );
   return { verdict: 'restarted', state };
+}
+
+/** Names of the work a restart would disturb. */
+export function runningWork(
+  dbPath: string,
+  stopRunning: () => boolean,
+  alive: Parameters<typeof rowAlive>[1] = undefined,
+): string[] {
+  // The stop button's square-off has no history row and dies with the scheduler.
+  const stop = stopRunning() ? ['stop-button square-off'] : [];
+  try {
+    const history = new History(dbPath);
+    try {
+      const open = history.open().filter((row) => rowAlive(row, alive));
+      return [...stop, ...open.map((row) => row.job)];
+    } finally {
+      history.close();
+    }
+  } catch (error) {
+    console.error(`history: ${String(error)}`);
+    // Unknown is not idle: wait, up to the same limit.
+    return [...stop, 'unknown (run history unreadable)'];
+  }
+}
+
+/** Send in order; what Telegram did not take is returned, to be sent by a later run. */
+export async function deliver(
+  messages: string[],
+  send: (text: string) => Promise<string>,
+): Promise<string[]> {
+  const unsent: string[] = [];
+  for (const text of messages) if ((await send(text)) === 'failed') unsent.push(text);
+  return unsent.slice(-5);
 }
 
 async function main(): Promise<void> {
@@ -149,30 +198,29 @@ async function main(): Promise<void> {
   // process.env, not the repo .env: the folder `jobs serve` itself writes to
   const dir = stateDir(process.env as Record<string, string>);
   const statePath = join(dir, 'watchdog.json');
-  let state: WatchdogState = {};
+  let saved: { state?: WatchdogState; unsent?: string[] } = {};
   try {
-    state = JSON.parse(readFileSync(statePath, 'utf8')) as WatchdogState;
+    saved = JSON.parse(readFileSync(statePath, 'utf8'));
   } catch {
     // first run, or nothing to remember
   }
-  const save = (next: WatchdogState) => writeFileSync(statePath, JSON.stringify(next));
+  const outbox = [...(saved.unsent ?? [])];
+  const save = (state: WatchdogState, unsent = outbox) =>
+    writeFileSync(statePath, JSON.stringify({ state, unsent }));
   const env = jobEnv(repoRoot);
-  const sink = telegramSink(env, 'scheduler.failure');
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = env.TELEGRAM_CHAT_ID?.trim();
+  if (botToken) registerSecret(botToken);
+  const telegram = botToken && chatId ? { botToken, chatId } : null;
   const result = await checkOnce({
     now: () => new Date(),
     sleep: (ms) => Bun.sleepSync(ms),
     heartbeat: () => readHeartbeat(dir),
-    running: () => {
-      try {
-        const history = new History(join(dir, 'scheduler.db'));
-        const open = history.open().filter((row) => rowAlive(row));
-        history.close();
-        return open.map((row) => row.job);
-      } catch (error) {
-        console.error(`history: ${String(error)}`);
-        return [];
-      }
-    },
+    running: () =>
+      runningWork(
+        join(dir, 'scheduler.db'),
+        () => Bun.spawnSync(['/usr/bin/pgrep', '-f', 'stop-button\\.ts --apply']).exitCode === 0,
+      ),
     restart: () => {
       const uid = process.getuid?.() ?? 0;
       const out = Bun.spawnSync(['/bin/launchctl', 'kickstart', '-k', `gui/${uid}/${LABEL}`]);
@@ -182,11 +230,13 @@ async function main(): Promise<void> {
     },
     alert: async (text) => {
       console.log(`${formatIst(new Date())} ${text}`);
-      await sink(text);
+      outbox.push(text);
     },
-    state,
+    state: saved.state ?? {},
+    save,
   });
-  save(result.state);
+  const unsent = await deliver(outbox, (text) => sendText(telegram, text, 'scheduler.failure'));
+  save(result.state, unsent);
   if (result.verdict !== 'healthy') console.log(`${formatIst(new Date())} ${result.verdict}`);
 }
 

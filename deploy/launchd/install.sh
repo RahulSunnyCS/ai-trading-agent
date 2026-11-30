@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installs every LaunchAgent in deploy/launchd/jobs/ — today just the scheduler
-# (BL-012) — into ~/Library/LaunchAgents and loads it. Safe to re-run, including after
-# editing a plist: bootout-then-bootstrap so an edit is actually picked up (a bare
+# Installs every LaunchAgent in deploy/launchd/jobs/ — the scheduler (BL-012), its watchdog,
+# the data mount, the Momentum API and the tunnel — into ~/Library/LaunchAgents and loads
+# them. Safe to re-run, including after editing a plist: bootout-then-bootstrap so an edit is actually picked up (a bare
 # re-bootstrap over an already-loaded label is a no-op in launchd, silently keeping the
 # OLD file's content loaded).
 #
