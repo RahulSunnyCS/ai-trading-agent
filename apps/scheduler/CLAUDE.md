@@ -42,6 +42,11 @@ summary flags anything but `main`).
   still running keeps its row open. Every tick reaps the same way, so an orphan that ends later is
   closed then (and the trade monitor restarts). An orphan's exit code cannot be read, so even a
   normal exit is recorded as interrupted (-2).
+- `src/heartbeat.ts` / `src/watchdog.ts` — the loop writes `heartbeat.json` (state folder) after
+  every tick; a second LaunchAgent (`scheduler-watchdog`, every 2 minutes, its own short-lived
+  process using `Bun.sleepSync`, so no timer of the scheduler's) restarts a loop that stopped
+  ticking, as on 2026-11-30 when the process stayed alive and started nothing. Rules and messages:
+  `deploy/launchd/README.md`.
 - `src/alerts.ts` — immediate Telegram on failure (skipped for `alertsItself` jobs unless
   they timed out or could not start), on a missed slot, and on recovery. Successes stay
   quiet.

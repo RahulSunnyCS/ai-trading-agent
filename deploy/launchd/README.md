@@ -43,6 +43,27 @@ and every reader and writer refuses the unmounted root instead of writing elsewh
 `TRADING_DATA_ROOT` and `TRADING_DATA_IMAGE` in the repo `.env`; `install.sh` installs it with
 the scheduler.
 
+## The scheduler watchdog
+
+`com.ai-trading-agent.scheduler-watchdog` runs `apps/scheduler/src/watchdog.ts` every 2 minutes.
+KeepAlive restarts the scheduler only when its process exits; on 2026-11-30 the process stayed up
+while its timer stopped, and nothing ran for eleven hours. The loop now writes `heartbeat.json`
+(scheduler state folder) after every tick. A heartbeat older than 3 minutes, still unchanged after
+90 more seconds awake, is a stall:
+
+- no job running: the scheduler is restarted (`launchctl kickstart -k`) and Telegram says so;
+- a job running: Telegram says so, and the restart waits for it, at most 20 minutes. A step already
+  started keeps running after the restart; that job's later steps and retries do not;
+- one restart per stall: if the heartbeat never advances, a second alert and no more restarts
+  (a restart launchd refuses is tried again every run, reported once).
+
+After the restart, missed slots are caught up or reported as after a sleep. A sleeping Mac is not
+covered: the watchdog sleeps too. Log: `~/Library/Logs/ai-trading-agent/scheduler-watchdog.log`.
+Alerts use the `scheduler.failure` switch.
+
+To stop the scheduler on purpose, unload the watchdog first
+(`launchctl bootout gui/$(id -u)/com.ai-trading-agent.scheduler-watchdog`), or it reports a stall.
+
 ## The always-on Momentum API and tunnel
 
 Two more LaunchAgents, also not scheduler jobs, keep the pieces a phone login needs running

@@ -7,6 +7,7 @@ import { startApi } from './api.js';
 import { SettingsStore, syncGithub, validate } from './automation.js';
 import { allBuiltins } from './builtins.js';
 import { jobEnv } from './env.js';
+import { writeHeartbeat } from './heartbeat.js';
 import { History, pidAlive } from './history.js';
 import { JOBS, findJob } from './jobs.js';
 import { skippedToday, startLoop } from './loop.js';
@@ -171,7 +172,12 @@ function serve(): void {
     logRoots: [join(REPO_ROOT, 'packages/momentum-backtesting/data')],
     settings,
   });
-  startLoop({ ctx, jobs: JOBS, alerts: telegramSink(ctx.env) });
+  startLoop({
+    ctx,
+    jobs: JOBS,
+    alerts: telegramSink(ctx.env),
+    onTick: () => writeHeartbeat(stateDir()),
+  });
   // BL-143 Phase 4, only with STOP_BUTTON=on: then this process is the bot's one getUpdates
   // consumer. (The stop hold itself is checked by runJob, for every way a job starts.)
   startStopListener({
