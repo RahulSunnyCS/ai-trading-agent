@@ -234,7 +234,10 @@ week, until disabled.
   09:25 deploy check reads the evening list too. Without `--morning` it deploys today's recorded picks (by hand).
   `--apply` and `--check` need `ALGOTEST_DEPLOY=on`. "Activate" opens the broker sheet (BL-197): it ticks every broker
   whose AlgoTest row uploads the list (`algotestDeployBrokers`, `checkBrokerSheet`), presses "Activate on n
-  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. It waits for /live's
+  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. The sheet opens empty and AlgoTest may tick brokers itself
+  once it has loaded (2026-11-30), so `broker-sheet.ts` waits for it to hold still before reading, sets the
+  ticks again (3 tries) if the page changed them, and `assertSheet` reads which brokers are ticked and their
+  quantities once more right before Activate. It waits for /live's
   "Broker Login n/m" (rendered after the rows; also read split over lines); a count the page does not show is
   unread (`brokersLoggedIn: null`, `brokerRefusal`), refused as such, never as "0/0", and every refusal saves a
   `deploy-refused` screenshot and HTML (2026-11-03).
