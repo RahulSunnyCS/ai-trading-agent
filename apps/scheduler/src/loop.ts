@@ -72,6 +72,8 @@ export interface LoopOptions {
   pidAlive?: (pid: number) => boolean;
   /** Whether a run row's step process group still lives; tests pass a fake. */
   pgidAlive?: (pgid: number) => boolean;
+  /** Called after every tick; `serve` writes the watchdog's heartbeat. */
+  onTick?: () => void;
 }
 
 /**
@@ -86,6 +88,7 @@ export function startLoop({
   tickMs = 30_000,
   pidAlive,
   pgidAlive,
+  onTick,
 }: LoopOptions): () => void {
   const now = ctx.now ?? (() => new Date());
   // Rows the previous scheduler left open (it was stopped, crashed, or the laptop restarted) are
@@ -124,6 +127,11 @@ export function startLoop({
     }
     // BL-173: one message for every slot this pass found missed
     void alertMissedAll(alerts, missed);
+    try {
+      onTick?.();
+    } catch (error) {
+      console.error(`heartbeat: ${String(error)}`);
+    }
   };
 
   const handle = (job: Job, since: Date, missed: Array<{ job: Job; slot: Date }>) => {

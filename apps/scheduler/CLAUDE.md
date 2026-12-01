@@ -7,9 +7,9 @@ Guidance for coding agents working in `apps/scheduler` (`@ata/scheduler`).
 One home for every recurring job (BL-012, done 2026-10-28): broker logins, the Friday momentum
 runs, the evening options collection, contract notes, the AlgoTest/Quantiply jobs, backups and
 the alert-only maintenance checks. It replaced the one-plist-per-job launchd setup. Every run is
-recorded, and missed or failed runs raise a Telegram alert at once. launchd only keeps this
+recorded, and missed or failed runs raise a Telegram alert at once. launchd keeps this
 process alive (`deploy/launchd/jobs/com.ai-trading-agent.scheduler.plist`, installed and running
-as `com.ai-trading-agent.scheduler`); jobs run from the main
+as `com.ai-trading-agent.scheduler`; a stalled loop is the watchdog's, below); jobs run from the main
 checkout's working tree, so its checked-out branch is the code that runs (the morning
 summary flags anything but `main`).
 
@@ -70,6 +70,11 @@ summary flags anything but `main`).
   still running keeps its row open. Every tick reaps the same way, so an orphan that ends later is
   closed then (and the trade monitor restarts). An orphan's exit code cannot be read, so even a
   normal exit is recorded as interrupted (-2).
+- `src/heartbeat.ts` / `src/watchdog.ts` — the loop writes `heartbeat.json` (state folder) after
+  every tick; a second LaunchAgent (`scheduler-watchdog`, every 2 minutes, its own short-lived
+  process using `Bun.sleepSync`, so no timer of the scheduler's) restarts a loop that stopped
+  ticking, as on 2026-11-30 when the process stayed alive and started nothing. Rules and messages:
+  `deploy/launchd/README.md`.
 - `src/alerts.ts` — immediate Telegram on failure (skipped for `alertsItself` jobs unless
   they timed out or could not start), on a missed slot, and on recovery. Successes stay
   quiet.

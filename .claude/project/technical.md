@@ -280,7 +280,7 @@ ai-trading-agent/
 ├── .mcp.json                        # registers the "option-backtesting" MCP server (obt-mcp, stdio)
 ├── scripts/install-biome.sh         # root-level tooling (downloads the Biome binary), not app code
 ├── deploy/cloudflared/              # tunnel config template for serving the research APIs from a laptop (docs/remote-dashboard.md)
-├── deploy/launchd/                  # the one LaunchAgent that keeps apps/scheduler running + install/uninstall (BL-012)
+├── deploy/launchd/                  # LaunchAgents: apps/scheduler kept running (BL-012) and its stall watchdog, + install/uninstall
 ├── research/                        # findings notes only, one page per strategy × variable: options/strategies/<family>/,
 │                                     # options/common/, momentum/ (rules: research/README.md). Not the research CODE,
 │                                     # which lives in packages/option-backtesting/research/blNNN/ and momentum's search_spaces/

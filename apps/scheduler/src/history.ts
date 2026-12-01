@@ -409,6 +409,11 @@ export class History {
     return reaped;
   }
 
+  /** Every run with no outcome yet. */
+  open(): RunRow[] {
+    return this.db.query('SELECT * FROM runs WHERE ended_at IS NULL ORDER BY id').all() as RunRow[];
+  }
+
   get(id: number): RunRow | null {
     return (this.db.query('SELECT * FROM runs WHERE id = ?').get(id) ?? null) as RunRow | null;
   }
