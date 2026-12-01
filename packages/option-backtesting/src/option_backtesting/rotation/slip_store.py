@@ -102,8 +102,8 @@ def slip_cost(day, pct: float) -> tuple[float, float]:
     if not day.mtm:  # no curve to read the worst point from: the whole day's cost, the careful side
         return total, -total
     curve, gross = slipped_curve(day, pct)
-    slipped_worst = min([gross] + [v for _, v in curve])
-    base_worst = min([day.gross] + [v for _, v in day.mtm])
+    slipped_worst = min([0.0, gross] + [v for _, v in curve])
+    base_worst = min([0.0, day.gross] + [v for _, v in day.mtm])
     return total, slipped_worst - base_worst
 
 

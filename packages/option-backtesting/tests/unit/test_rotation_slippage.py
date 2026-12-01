@@ -357,3 +357,11 @@ def test_a_slipped_curve_pays_each_fill_when_it_is_made_and_ends_at_the_slipped_
     assert curve[2][1] == pytest.approx(-3000.0 - entry - exit_)  # the exit at 160
     assert curve[-1][1] == pytest.approx(-3594.5 - 2 * (entry + exit_))
     assert gross == pytest.approx(curve[-1][1])
+
+
+def test_the_worst_point_keeps_the_engines_zero_floor():
+    # the curve starts above 0 and the engine worst is 0: the entry cost must not read as a new low
+    trades = [_trade(10.0, 5.0, 2, 160)]
+    mtm = [(2, 30.0), (160, 30.0)]
+    cost, worst_extra = slip_store.slip_cost(_sim_day(trades, mtm, 30.0, 0.0), 0.5)
+    assert cost > 0 and worst_extra == 0.0

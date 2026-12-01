@@ -37,7 +37,7 @@ from ..legwise import store as legwise_store
 from ..legwise.engine import simulate_day
 from ..legwise.market import load_day
 from ..legwise.schema import load_legwise
-from ..rotation import daylog, journal, placements, store
+from ..rotation import daylog, journal, placements, slip_store, store
 from ..rotation.lists import LISTS, SIZING_DATE
 from ..rotation.variants import TRACK_DIRS, strategy_path, track_names, variant_names
 from .rotation_routes import track_and_lots
@@ -187,11 +187,6 @@ def variant_forensics(variant: str, day: str, cuts: str | None = None) -> Any:
     except ValueError as error:
         return _error(422, str(error))
     spec = load_legwise(strategy_path(variant))
-    # the Slippage switch: a run at slipped prices (its path can differ from the copy's)
-    if slip := store.reading_slip():
-        spec = spec.model_copy(
-            update={"execution": spec.execution.model_copy(update={"slippage_pct": slip})}
-        )
     root = data_dir()
     try:
         data = load_day(root, spec.underlying, parsed_day)
@@ -206,7 +201,11 @@ def variant_forensics(variant: str, day: str, cuts: str | None = None) -> Any:
         spec, data, result, parsed_cuts, shape, legwise_store.spec_hash(spec)
     )
     stored = daylog.read_rows(variant, root).get(parsed_day)
-    simulated = round(result.gross, 2)
+    # the Slippage switch: the stored copy is the stored run less what slippage takes off its fills
+    # (`slip_store`), not a run at slipped prices (a stop placed from a slipped entry differs), so
+    # the replay stays unslipped, as its trades shown are, and is compared after the same cost
+    slip = store.reading_slip()
+    simulated = round(result.gross - (slip_store.slip_cost(result, slip)[0] if slip else 0.0), 2)
     body["strategy_id"] = variant
     body["rotation"] = {
         "variant": variant,
