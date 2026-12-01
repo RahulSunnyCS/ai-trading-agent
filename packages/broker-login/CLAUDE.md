@@ -246,7 +246,7 @@ week, until disabled.
   manifest's `accounts` (`alone` when one account trades alone) names copies, `T1 · <variant> · ×N`; the tool
   deploys the one-lot `T1 · <variant>` once, ticks only the accounts that trade it and sets each account's
   Quantity Multiplier on the broker sheet to its N (`broker-sheet.ts` `tickBrokers`: the card's own Increase /
-  Decrease buttons, the number and the card's `= N` total read back; anything else stops before Activate). A copy
+  Decrease buttons, visible only while the stepper is hovered, the number and the card's `= N` total read back; anything else stops before Activate). A copy
   with no one-lot strategy is deployed as it is at 1. The morning run also refuses an export whose manifest
   `settings_version` is not the settings' current version (`staleExport`; the exporter stamps it under
   `--from-settings` with a `settings_layout` hash, and `--only-missing` exports again only when the layout moved, otherwise restamps the version, so a save of capital or margin never changes the traded list), with a Telegram message; a hand

@@ -8,7 +8,8 @@ import { activateLabelIsFor, assertSheet, tickBrokers } from './broker-sheet.js'
  * owner's session showed it on 2026-11-06 (read from the DOM): each broker a `grid grid-cols-4`
  * card with a read-only checkbox row and a LOGGED IN badge, and once ticked a
  * "1 x [− n +] = n" block between the two, with Decrease / Increase buttons and a number input
- * (min 1). Skipped where no browser is installed.
+ * (min 1). The two buttons are named by their `title` and are invisible until the stepper is
+ * hovered (read from the page saved on 2026-11-30). Skipped where no browser is installed.
  */
 let browser: Browser | null = null;
 let skip: string | false = false;
@@ -25,6 +26,11 @@ after(async () => {
 });
 
 const SHEET = `
+<style>
+  /* as on the real page (saved 2026-11-30): the +/- show only while the stepper is hovered */
+  .group button { visibility: hidden; }
+  .group:hover button { visibility: visible; }
+</style>
 <div id="sheet"><p>Select Broker for T1 · N_p80_1002</p>
   <div class="flex">
     <div class="grid grid-cols-4 gap-4 cursor-pointer" data-b="Angel One">
@@ -55,13 +61,13 @@ const SHEET = `
       let q = card.querySelector('.qty');
       if (box.checked && !q) {
         q = document.createElement('div'); q.className = 'qty';
-        q.innerHTML = '<p>1 x</p><div><button aria-label="Decrease">-</button><input type="number" title="number" min="1" value="1"><button aria-label="Increase">+</button></div><p class="tot">= 1</p>';
+        q.innerHTML = '<p>1 x</p><div class="group"><button title="Decrease"><svg width="12" height="12"></svg></button><input type="number" title="number" min="1" value="1"><button title="Increase"><svg width="12" height="12"></svg></button></div><p class="tot">= 1</p>';
         // between the name and the badge, as the saved page of 2026-11-30 has it
         card.insertBefore(q, card.querySelector('.badge'));
         const i = q.querySelector('input'); const t = q.querySelector('.tot');
         const set = (n) => { if (window.stuck) return; i.value = String(Math.max(1, n)); t.textContent = '= ' + i.value; };
-        q.querySelector('[aria-label=Increase]').onclick = () => set(Number(i.value) + 1);
-        q.querySelector('[aria-label=Decrease]').onclick = () => set(Number(i.value) - 1);
+        q.querySelector('[title=Increase]').onclick = () => set(Number(i.value) + 1);
+        q.querySelector('[title=Decrease]').onclick = () => set(Number(i.value) - 1);
       }
       if (!box.checked && q) q.remove();
     };
