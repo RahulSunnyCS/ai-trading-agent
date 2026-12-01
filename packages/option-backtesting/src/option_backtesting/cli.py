@@ -1436,6 +1436,7 @@ def mcx_forward_spread(
             raise typer.Exit(2) from None
         typer.echo(f"Fyers cannot be used ({fyers_error}); reading the quotes from Angel One")
         from .angelone import check
+        from .angelone.auth import AngelNetworkError
         from .angelone.mcx import AngelMcxClient
 
         try:
@@ -1444,6 +1445,9 @@ def mcx_forward_spread(
                 out = mf.spread_snapshot(
                     data_dir(), AngelMcxClient(sess, min_interval_s=1.1), today, rule=rule
                 )
+        except AngelNetworkError as angel_error:  # unreachable / 5xx: transient, so retried
+            typer.echo(f"stopped: Fyers: {fyers_error}; Angel One: {angel_error}")
+            raise typer.Exit(1) from None
         except FyersCredentialsError as angel_error:  # Angel One's errors subclass Fyers'
             typer.echo(f"stopped: Fyers: {fyers_error}; Angel One: {angel_error}")
             raise typer.Exit(2) from None
