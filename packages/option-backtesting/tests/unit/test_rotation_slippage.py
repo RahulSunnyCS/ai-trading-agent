@@ -340,9 +340,10 @@ def test_a_slipped_row_never_comes_out_better_than_the_stored_one(monkeypatch):
     )
     monkeypatch.setattr(engine, "simulate_day", lambda *a, **k: fake)
     row = {"day": "2026-11-17", "net": "-3594.5", "gross": "-3594.5", "worst_mtm": "-3750.5"}
+    row |= {"costs": "40", "stopped_by": "overall_sl", "n_trades": "3"}  # not the re-run's
     out = slip_store.slipped_row(row, object(), object(), 0.5)
     assert out["net"] < -3594.5 and out["gross"] == out["net"] and out["worst_mtm"] <= -3750.5
-    assert out["n_trades"] == 2
+    assert (out["costs"], out["stopped_by"], out["n_trades"]) == ("40", "overall_sl", "3")
 
 
 def test_a_slipped_curve_pays_each_fill_when_it_is_made_and_ends_at_the_slipped_gross():

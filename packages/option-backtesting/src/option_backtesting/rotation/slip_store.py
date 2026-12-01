@@ -7,7 +7,7 @@ higher). The dashboard's Rotation pages read it while their Slippage switch is o
 A copied row is the stored row minus what slippage costs: the pick simulated once on the day's
 bars as stored, every fill of it moved against the trade (`slip_cost`), the cost taken from the
 stored net, gross and worst MTM, so a day stored under an older engine moves only by the
-slippage. The stop and trade count are the stored run's own: the run is not simulated again
+slippage. The costs, stop and trade count are the stored run's own: the run is not simulated again
 with slipped prices, because a trigger that a fill 0.5 % away moves can then fall on the other
 side of a bar that touched it and the whole day diverges (until 2026-11-17 it was, and 3,186
 stored rows came out better after slippage than before). Like the stored results, a copied
@@ -110,8 +110,8 @@ def slip_cost(day, pct: float) -> tuple[float, float]:
 def slipped_row(row: dict, spec, day_data, pct: float) -> dict:
     """The stored `row` after `pct` % slippage: the day simulated once, as stored, and what
     slippage takes off its fills (`slip_cost`) taken from the stored net, gross and worst MTM, so a
-    day stored under an older engine moves only by the slippage. The stop and the trade count stay
-    the stored run's own."""
+    day stored under an older engine moves only by the slippage. The costs, the stop and the trade
+    count stay the stored run's own."""
     from ..data.reference.loader import default_reference_data
     from ..legwise.engine import simulate_day
     from .lists import SIZING_DATE
@@ -127,12 +127,12 @@ def slipped_row(row: dict, spec, day_data, pct: float) -> dict:
         "day": row["day"],
         "net": moved("net", -cost),
         "gross": moved("gross", -cost),
-        "costs": round(a.costs, 2),
+        "costs": row.get("costs", ""),
         "worst_mtm": moved("worst_mtm", worst_extra)
         if row.get("worst_mtm") not in (None, "")
         else "",
-        "stopped_by": a.stopped_by or "",
-        "n_trades": len(a.trades),
+        "stopped_by": row.get("stopped_by", ""),
+        "n_trades": row.get("n_trades", ""),
     }
 
 
