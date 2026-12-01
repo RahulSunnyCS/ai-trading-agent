@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Priority** | P2 — decides whether ITM2 Widesl joins T1, the list that carries real money |
-| **Status** | In progress |
+| **Status** | Done 2026-12-01: **no gain** (−₹121 a day [−216, −31], in-sample, after 0.5% slippage and brokerage) |
 | **Type** | research |
 | **Area** | options |
 | **Created** | 2026-12-01 |
@@ -85,3 +85,23 @@ None: the owner chose "In the pool".
   arms. The stored slippage copy is not read: `8c4c3d29` is not on `main`, and the copy's rows from
   mid-November use the older two-simulation method. A parity run before this note re-simulated 36 Core
   Widesl rows: unslipped gross matched the store on all of them.
+- 2026-12-01 — **run** (`research/bl248/study.py`; output `results/`, git-ignored). The first `study` run ended with
+  no output, probably out of memory (it held every day's bars); the script now loads one day at a time. Method
+  unchanged. Parity: 36 Core Widesl rows re-simulated, 0 differ from the store (unslipped).
+  Window 2025-01-10 → 2026-11-30, 455 sessions. **Verdict: no gain.**
+
+  | T1, 3 core picks, 1 lot each | Base | With ITM2 Widesl |
+  |---|---|---|
+  | Total, after slippage and brokerage | ₹511,237 | ₹456,241 |
+  | Mean a day | ₹1,124 | ₹1,003 |
+  | Maximum drawdown | ₹34,068 | ₹36,208 |
+  | Worst day | −₹14,474 | −₹16,837 |
+  | Days won | 60.9% | 60.9% |
+  | Total without slippage | ₹737,849 | ₹689,137 |
+
+  Mean daily difference **−₹121 [−216, −31]**; 2025 −183 [−337, −33]; 2026 −52 [−155, +53]. Year from
+  2025-12-01: −61 [−161, +41], drawdown ₹30,455 against ₹34,068. Picks changed on 139 days. ITM2 Widesl was
+  116 of 1,365 core picks (8.5%; NIFTY 43, SENSEX 73; 36 on the 193 expiry-rule days); 151 base picks were
+  dropped (133 Widesl, 18 Dir). Standalone, per slot-day: NIFTY ITM2 −₹112 against Core Widesl +₹8; SENSEX −₹175
+  against −₹111; ITM2 higher at 2 of 50 slots. Caveats as registered: in-sample, no spread, statutory charges not
+  modelled. Nothing live changes.

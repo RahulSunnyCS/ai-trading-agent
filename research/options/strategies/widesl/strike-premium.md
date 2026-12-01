@@ -1,6 +1,6 @@
 # Widesl: strike and premium
 
-**Status:** Tested · **Last updated:** 2026-10-24
+**Status:** Tested · **Last updated:** 2026-12-01
 
 ## What it is
 
@@ -28,6 +28,7 @@ file sells the NIFTY strike closest to ₹65 (`nifty_widesl_917_closest_premium.
 | BL-126 (POC) | NIFTY ₹120 at SL 60 % (and ₹100 at SL 75 %) added beside Core ₹100, all 25 slots | 2024-10-09 → 2026-10-16, gross, in-sample | Not positive standalone or in Adaptive (₹120: +₹23 [−33, +81] per lot-day in Adaptive, shallower drawdown) | [BL-126][bl126] |
 | BL-127 | NIFTY ₹80, ₹100, ₹120 × six leg stops (60–115 %), a stop chosen per premium on 2024-10 → 2025-10, the best two added to Adaptive and read on 2025-10 → 2026-10 | Gross, selection and test years | Standalone in the selection year ₹120 (SL 70 %, +295) > ₹100 (SL 70 %, +281) > ₹80 (SL 80 %, +230) per lot-day; Adaptive with ₹80 SL 80 % and ₹120 SL 70 % added: −₹10 [−82, +63] on the test year, deeper drawdown. **Not positive**; ₹120's own first-year Stage B gain (+₹15) did not repeat | [BL-127][bl127] |
 | BL-128 | SENSEX ₹240, ₹300, ₹350 × six leg stops (60–115 %), a stop chosen per premium on 2024-10 → 2025-10, the best two added to Adaptive and read on 2025-10 → 2026-10 | Gross, selection and test years | Standalone in the selection year ₹300 (SL 60 %, +160) > ₹350 (SL 60 %, +155) > ₹240 (SL 60 %, +153) per lot-day; Adaptive with ₹300 and ₹240 at SL 60 % added: −₹2 [−88, +79] on the test year, drawdown deeper (₹300 alone +₹20, ₹240 alone +₹25, intervals include zero). **Not positive**; ₹300's first-year Stage B gain (+₹79 [+15, +149]) did not repeat | [BL-128][bl128] |
+| BL-248 | ITM2 (NIFTY and SENSEX, live stops, 25 start times) standalone and added to T1's pool | 2024-10 → 2026-11, in-sample, after 0.5% slippage and brokerage | **No gain** in T1 (−₹121 a day, −216 to −31). Standalone per slot-day NIFTY −₹112 vs Core +₹8, SENSEX −₹175 vs −₹111; ITM2 higher at 2 of 50 slots | [BL-248][bl248] |
 | BL-159 read 2b | Asymmetric legs: PE at OTM2 with CE at OTM1, and CE at OTM2 with PE at OTM1, vs the symmetric OTM1 file, split by the previous session's skew tercile | NIFTY, 2024-10-09 → 2026-10-08, 489 engine days, **after charges** | Screen, **no lead**: PE at OTM2 +₹12 a day on high-skew days (t 0.17) and +₹54 on low-skew days (t 0.58); CE at OTM2 worse in both (−₹70, −₹85) | [BL-159][bl159] |
 | BL-218 (MCX minis) | OTM1 / OTM2 | CRUDEOILM, NATGASMINI, GOLDM, SILVERM; fit Nov 2024–Oct 2025, test Nov 2025–Oct 2026; **after charges, 1% slippage** | No pass | [MCX page](mcx-commodities.md) |
 
@@ -85,3 +86,4 @@ charges): 5 × Widesl ₹8.73L / −₹2.26L | ₹7.02L / −₹1.99L | ₹7.37L
 [bl126]: ../../../../backlog/BL-126-nifty-premium-widesl-tight-sl-poc.md
 [bl127]: ../../../../backlog/BL-127-nifty-premium-widesl-sl-selection.md
 [bl128]: ../../../../backlog/BL-128-sensex-premium-widesl-sl-selection.md
+[bl248]: ../../../../backlog/BL-248-itm2-widesl-in-t1-pool.md
