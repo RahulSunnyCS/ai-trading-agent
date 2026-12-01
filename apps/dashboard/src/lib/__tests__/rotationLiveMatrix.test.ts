@@ -122,7 +122,8 @@ describe('live matrix cells', () => {
     const traded = pick({ lots: 3, curve: [[0, 100]] });
     const idle = pick({ variant: 'S_x_0917', lots: 0, curve: [[0, 100]] });
     const yours = buildBookMatrix(book([traded, idle]), columnsFor(14, 15), 'yours');
-    expect(yours.rows.map((r) => r.latest)).toEqual([300, 0]);
+    expect(yours.rows.map((r) => r.latest)).toEqual([300, null]);
+    expect(yours.rows[1]?.notTraded).toBe(true);
     expect(yours.total).toEqual([300]);
     const lot = buildBookMatrix(book([traded, idle]), columnsFor(14, 15), 'lot');
     expect(lot.rows.map((r) => r.latest)).toEqual([100, 100]);

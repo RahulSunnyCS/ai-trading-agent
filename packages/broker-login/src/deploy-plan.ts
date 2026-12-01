@@ -119,8 +119,9 @@ export interface BrokerSheetCheck {
 }
 
 /**
- * BL-197: the broker sheet "Activate" opens, read from its text (each broker's line, then its
- * badge on the next line): is every wanted broker listed and logged in?
+ * BL-197: the broker sheet "Activate" opens, read from its text (each broker's line, then, further
+ * down its block, the badge): is every wanted broker listed and logged in? A ticked broker has its
+ * quantity lines between the two (2026-11-30); a block ends at the next broker or at Cancel.
  */
 export function checkBrokerSheet(text: string, wanted: readonly string[]): BrokerSheetCheck {
   const lines = text
@@ -131,8 +132,14 @@ export function checkBrokerSheet(text: string, wanted: readonly string[]): Broke
   for (const broker of wanted) {
     const label = BROKER_LABELS[broker] ?? broker;
     const at = lines.findIndex((l) => l.startsWith(`${label} - `));
-    if (at < 0) out.missing.push(label);
-    else if (lines[at + 1] !== 'LOGGED IN') out.notLoggedIn.push(label);
+    if (at < 0) {
+      out.missing.push(label);
+      continue;
+    }
+    const rest = lines.slice(at + 1);
+    const end = rest.findIndex((l) => l.includes(' - ') || l === 'Cancel');
+    if (!rest.slice(0, end < 0 ? rest.length : end).includes('LOGGED IN'))
+      out.notLoggedIn.push(label);
   }
   return out;
 }
@@ -240,11 +247,12 @@ export function stillDeployed(name: string, live: LiveState, cards: DeployedCard
 
 /**
  * Why AlgoTest cannot trade now, from /live's broker count, or null when a broker is logged in.
- * A count the page did not show is its own refusal: deploying blind is not safe, and "0/0" in the
- * message would read as "logged out".
+ * A count the page did not show, or only its "0/0" placeholder, is its own refusal: deploying blind
+ * is not safe, and "0/0" in the message would read as "logged out".
  */
 export function brokerRefusal(live: LiveState): string | null {
-  if (live.brokersLoggedIn === null)
+  // "0/0" is the placeholder the page shows before its real count: also unread, never "logged out"
+  if (live.brokersLoggedIn === null || live.brokersTotal === 0)
     return 'could not read the broker count on AlgoTest /live (no "Broker Login n/m" on the page)';
   if (live.brokersLoggedIn < 1)
     return `no broker logged in on AlgoTest (Broker Login ${live.brokersLoggedIn}/${live.brokersTotal})`;

@@ -190,18 +190,17 @@ class RawSink:
         return path
 
     def flush_partial(self, name: str) -> Path | None:
-        """Write what was read of an aborted run. Raw copies cannot be fetched again once a
-        contract expires, so an earlier complete file for the same day and name is never replaced
-        by this partial one: with a file already there the partial goes beside it, as
-        `<name>.partial-<UTC time>.jsonl.gz`. Without one it is the file, as `flush` writes it."""
+        """Write what was read of an aborted run. A partial copy is never written to the normal
+        `<name>.jsonl.gz` path (a reader would take it for a complete answer, and raw copies
+        cannot be fetched again once a contract expires): it goes beside it, as
+        `<name>.partial-<UTC time>.jsonl.gz`."""
         path = raw_path(self.root, self.vendor, self.day, name)
-        if not path.exists():
-            return self.flush(name)
         lines = self._lines.pop(name, None)
         if not lines:
             return None
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
         beside = path.with_name(f"{name}.partial-{stamp}.jsonl.gz")
+        beside.parent.mkdir(parents=True, exist_ok=True)
         tmp = beside.with_suffix(".tmp")
         with gzip.open(tmp, "wt", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")

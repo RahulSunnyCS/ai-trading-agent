@@ -412,10 +412,11 @@ def test_a_partial_flush_never_replaces_a_complete_raw_file(root):
     with gzip.open(beside, "rt") as fh:
         assert len(fh.read().splitlines()) == 1
 
-    # with no earlier file the partial is the file, as flush writes it
+    # with no earlier file the partial still goes under a partial name, never the normal path
     fresh = lake.RawSink(root, "fyers", DAY)
     fresh.add("SENSEX", "BSE:Y", {"a": 1}, {"s": "ok"})
-    assert fresh.flush_partial("SENSEX") == lake.raw_path(root, "fyers", DAY, "SENSEX")
+    only = fresh.flush_partial("SENSEX")
+    assert ".partial-" in only.name and not lake.raw_path(root, "fyers", DAY, "SENSEX").exists()
     assert fresh.flush_partial("SENSEX") is None  # nothing buffered
 
 

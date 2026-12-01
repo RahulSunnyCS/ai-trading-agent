@@ -16,7 +16,7 @@ import {
   readAutomation,
   uploadBooks,
 } from './automation-settings.js';
-import { tickBrokers } from './broker-sheet.js';
+import { activateLabelIsFor, assertSheet, tickBrokers } from './broker-sheet.js';
 import { normalizePhone, readTelegramConfig } from './config.js';
 import { automationForSession, sessionFor } from './day-type.js';
 import {
@@ -36,6 +36,7 @@ import {
 } from './deploy-plan.js';
 import { deployList, placements, staleExport } from './deploy-quantity.js';
 import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
+import { openLive } from './live-ready.js';
 import { hhmm, setupSheet } from './live-sheet.js';
 import { algotestLoginLocked } from './login-lock.js';
 import { redact, registerSecret } from './secrets.js';
@@ -100,15 +101,11 @@ function entryOf(doc: unknown): number {
 }
 
 async function readLive(page: Page, opts: { brokers?: boolean } = {}): Promise<LiveState> {
-  await page.goto(`${BASE_URL}/live`, { waitUntil: 'domcontentloaded' });
+  await openLive(page, `${BASE_URL}/live`);
   await livePage.header(page).waitFor({ timeout: 30_000 });
   await livePage.anyRowCount(page).waitFor({ timeout: 30_000 });
   // the broker count renders after the rows; not shown in time = unread (planDeploy refuses)
-  if (opts.brokers)
-    await livePage
-      .brokerCount(page)
-      .waitFor({ timeout: 20_000 })
-      .catch(() => undefined);
+  if (opts.brokers) await livePage.brokerCountLoaded(page, 20_000).catch(() => undefined);
   return parseLive(await page.evaluate(() => document.body.innerText));
 }
 
@@ -162,9 +159,11 @@ async function deployOne(
     await sheet.waitFor({ state: 'hidden', timeout: 15_000 });
     throw new TooLate('TOO LATE: its entry minute came while choosing brokers, not activated');
   }
+  // the page may have changed a tick or a number since: read both once more before Activate
+  await assertSheet(sheet, lots);
   const go = livePage.brokerSheetActivate(sheet);
   const label = (await go.innerText()).trim();
-  if (label !== `Activate on ${brokers.length} Broker${brokers.length === 1 ? '' : 's'}`)
+  if (!activateLabelIsFor(label, brokers.length))
     throw new Error(
       `the broker sheet's button reads "${label}", expected ${brokers.length} broker(s)`,
     );
