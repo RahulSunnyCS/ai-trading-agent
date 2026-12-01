@@ -148,6 +148,34 @@ describe('watchdog safeguards', () => {
     ]);
   });
 
+  it('judges an open run by its step process group, not the scheduler pid', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'watchdog-'));
+    const db = join(dir, 'scheduler.db');
+    const h = new History(db);
+    const at = new Date(T0);
+    // every row's pid is the scheduler's own (alive): no step, or a step whose group is gone
+    h.start('rotation-live-board', 'schedule', null, '/dev/null', at);
+    const gone = h.start('trade-monitor', 'schedule', null, '/dev/null', at);
+    h.setChild(gone, 424242);
+    const live = h.start('deploy', 'schedule', null, '/dev/null', at);
+    h.setChild(live, 515151);
+    h.close();
+    expect(
+      runningWork(
+        db,
+        () => false,
+        (pgid) => pgid === 515151,
+      ),
+    ).toEqual(['deploy']);
+    expect(
+      runningWork(
+        db,
+        () => false,
+        () => false,
+      ),
+    ).toEqual([]);
+  });
+
   it('keeps a message Telegram refused', async () => {
     const unsent = await deliver(['a', 'b'], async (text) => (text === 'a' ? 'failed' : 'sent'));
     expect(unsent).toEqual(['a']);

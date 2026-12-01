@@ -13,8 +13,9 @@ import { stateDir } from './stop-hold.js';
  * its own short-lived process (com.ai-trading-agent.scheduler-watchdog), and it waits with
  * `Bun.sleepSync`, so it depends on none of the timers that stalled.
  */
-// Above the longest a builtin can block the event loop: the morning summary's `spawnSync`
-// calls, a minute each at worst.
+// Above the longest a builtin can block the event loop: the morning summary runs up to ~13
+// sequential `gh` / `git` `spawnSync` calls, 60 s each at worst (~13 min in theory). A real stall
+// is told apart from that by the open-row deferral below, not by this threshold alone.
 const STALE_MS = 6 * 60_000;
 /** A stalled heartbeat is read again this many times, this far apart, before acting. */
 const CONFIRM_STEPS = 9;
@@ -164,14 +165,18 @@ export async function checkOnce(
 export function runningWork(
   dbPath: string,
   stopRunning: () => boolean,
-  alive: Parameters<typeof rowAlive>[1] = undefined,
+  /** Is this step process group alive? Injectable for tests. */
+  groupAlive: Parameters<typeof rowAlive>[2] = undefined,
 ): string[] {
   // The stop button's square-off has no history row and dies with the scheduler.
   const stop = stopRunning() ? ['stop-button square-off'] : [];
   try {
     const history = new History(dbPath);
     try {
-      const open = history.open().filter((row) => rowAlive(row, alive));
+      // Liveness is the step's process group only. Every row's `pid` is the scheduler's own,
+      // alive during a stall, so counting it would make every open row (the all-day
+      // rotation-live-board and trade-monitor) hold the restart for the full limit.
+      const open = history.open().filter((row) => rowAlive(row, () => false, groupAlive));
       return [...stop, ...open.map((row) => row.job)];
     } finally {
       history.close();
