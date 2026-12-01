@@ -1,6 +1,6 @@
 # Options: rotation ranking (DRB and lists A / B / C / REF)
 
-**Status:** Tested · **Last updated:** 2026-11-26
+**Status:** Tested · **Last updated:** 2026-12-01
 
 ## What it is
 
@@ -61,6 +61,7 @@ per lot-day is above zero and its drawdown per lot is no worse.
 | BL-154 | Adaptive's weekday / DTE / VIX fits shrunk toward the variant's own window mean by n/(n+10); plus opening-gap and previous-day-range bands (÷ ATR, terciles) at weight 10 from weekday; P1 decides, 20 label shuffles | **Killed**: on P1 shrinkage −₹24 per lot-day [−116, +75], 1 of 20 shuffles above it, drawdown 21% deeper; labels −₹20 [−91, +48]. Out of P1 shrinkage is wholly negative (P2 −₹172 [−321, −38], whole span −₹71 [−146, −1]); the more weight on the plain mean, the worse. Today's fits beat all 20 label shuffles on P2 and the whole span (17 of 20 on P1). Gross, 431 days 2025-01 → 2026-10 | [BL-154][bl154] |
 | BL-090 | A cap in `select`: no two core picks above trailing 63-day Pearson 0.5 / 0.6 / 0.7, lists A / B / C / REF, on BL-075's P1 / P2 / P3 (248 variants, P3 NIFTY only); pass = drawdown 10% shallower with net at most 5% lower in 2 of 3 periods | **Killed** for all 12 cells (best: 1 period). Drawdown is often shallower but net falls; in P2 every cap loses 28%–105% of net. Before charges, lists in-sample | [BL-090][bl090] |
 | BL-167 | ITM2 Dir added to the Adaptive universe (Core-298; Core-298 + T1), in-sample, 431 days | **No gain**: Core −₹57 a day (interval −235 to +118), T1 −₹74 (−258 to +108); Core drawdown 25% shallower, T1's 11% deeper; 75–78% of Core's ITM1 picks and 51–58% of its ATM picks are dropped (ITM2 enters in their place) | [BL-167][bl167] |
+| BL-248 | ITM2 **Widesl** (50 variants) added to T1's pool, live expiry rule applied, after 0.5% slippage and brokerage, in-sample, 455 days | **No gain**: −₹121 a day (interval −216 to −31); drawdown 6% deeper; ITM2 took 8.5% of picks, mostly other Widesl's places | [BL-248][bl248] |
 | BL-244 | Does the order predict: top 10 Widesl / 5 Dir against bottom, pool and same-index same-time peers; ranks 1–5; who fills the bottom (T1 and Core, 2025-01 → 2026-10; NIFTY 2021-11 → 2024-10-08) | **Top − bottom not shown** on T1 (Widesl +₹137 [−16, +288], Dir +₹98 [−81, +277] per lot-day net after 0.5 % slippage; positive in all 8 cells, passes only Core Widesl 2021-24); top − pool +₹191 / +₹175 clears zero on T1 2025-26 (+₹84 / +₹62 in 2021-24), top Widesl − peers +₹59 [−22, +134]; ranks 1–2 minus 4–5: passes for T1 Widesl 2025-26 (+₹189 [+11, +364], one half +₹4), not for Dir, and not for Widesl in 2021-24. In-sample | [BL-244][bl244] |
 | BL-245 | A 15 / 30 minute start gap between picks of the same kind, either index (T1 primary and Core, 2025-01 → 2026-10; NIFTY 2021-11 → 2024-10-08) | **Killed**: T1 −₹175 [−333, −8] and −₹174 [−304, −46] per lot-day on changed days, worst drawdown 15 % / 25 % deeper; Core earns 18–22 % less with a drawdown 17 % / 15 % shallower; no better than swapping the same picks at random. In-sample | [BL-245][bl245] |
 | BL-189 | `select`'s Widesl minimum: exactly two Widesl + one Dir every day (the best Dir forced in on three-Widesl days) vs at least two | **Keep as it is**: T1 2025-26 −₹55 [−97, −18] net per margin lot-day for the strict rule (68 of 434 days differ); NIFTY 2022-24 T1-N +₹4 [−19, +29], Core-N +₹66 [+36, +100] | [BL-189][bl189] |
@@ -153,3 +154,4 @@ per lot-day is above zero and its drawdown per lot is no worse.
 [bl215]: ../../../backlog/BL-215-annual-retune-walk-forward.md
 [bl216]: ../../../backlog/BL-216-range-band-fit-poc.md
 [bl232]: ../../../backlog/BL-232-family-band-by-stoploss.md
+[bl248]: ../../../backlog/BL-248-itm2-widesl-in-t1-pool.md
