@@ -311,6 +311,24 @@ def study() -> None:
             otm = np.array([figures(f"{letter}_wide_{slot}", d)[0] for d in ranked_days])
             slots[f"{letter}_{slot}"] = [float(itm.mean()), float(otm.mean())]
 
+    # the daily figures, for reading any slice without replaying again
+    with (OUT / "daily.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["day", "expiry_rule", "base_net", "arm_net", "base_picks", "arm_picks"])
+        for b, a in zip(base, arm, strict=True):
+            w.writerow([b["day"], int(b["expiry"]), round(b["net"], 2), round(a["net"], 2),
+                        " ".join(b["picks"]), " ".join(a["picks"])])  # fmt: skip
+    with (OUT / "slot_daily.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["day", "index", "slot", "itm2_net", "core_net", "own_expiry"])
+        for d in ranked_days:
+            a = rec.attrs[d]
+            for letter, _, _ in INDICES:
+                own = str(a["dte_n" if letter == "N" else "dte_s"]) == "0"
+                for slot in SLOTS:
+                    w.writerow([d, letter, slot, round(figures(f"{letter}_witm2_{slot}", d)[0], 2),
+                                round(figures(f"{letter}_wide_{slot}", d)[0], 2), int(own)])  # fmt: skip
+
     m, bm = metrics(arm), metrics(base)
     d = interval(diff)
     halves = {y: interval(diff[k]) for y, k in year.items()}

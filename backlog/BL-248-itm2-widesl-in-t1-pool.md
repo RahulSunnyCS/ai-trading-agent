@@ -105,3 +105,10 @@ None: the owner chose "In the pool".
   dropped (133 Widesl, 18 Dir). Standalone, per slot-day: NIFTY ITM2 −₹112 against Core Widesl +₹8; SENSEX −₹175
   against −₹111; ITM2 higher at 2 of 50 slots. Caveats as registered: in-sample, no spread, statutory charges not
   modelled. Nothing live changes.
+- 2026-12-01 — **post-hoc cuts**, asked by the owner after the result ("what about last 2 months, also what about
+  in expiry"); not registered, descriptive, the verdict stands. `study.py` now also writes `daily.csv` and
+  `slot_daily.csv`; the re-run reproduced the verdict and the mean difference. Mean daily difference, T1 with minus
+  without: 2026-10-01 → 11-30 (39 sessions) −₹26 [−314, +294] (October +56, November −111; 8 of 117 picks ITM2);
+  expiry-rule days (193) −₹78 [−230, +66], drawdown ₹28,678 against ₹33,527; other days (262) −₹152 [−284, −30];
+  expiry-rule days in the last two months (17) +₹238 [−234, +735]. Standalone per slot-day on the index's own
+  expiry day: SENSEX ITM2 +₹250 against Core Widesl +₹232 (13 of 25 slots higher), NIFTY +₹76 against +₹247 (2 of 25).
