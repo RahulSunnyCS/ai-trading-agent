@@ -1,0 +1,82 @@
+# BL-248 — ITM2 Widesl added to the T1 ranking pool
+
+| | |
+|---|---|
+| **Priority** | P2 — decides whether ITM2 Widesl joins T1, the list that carries real money |
+| **Status** | In progress |
+| **Type** | research |
+| **Area** | options |
+| **Created** | 2026-12-01 |
+| **Depends on** | BL-058 (rotation), BL-113 (T1 track), BL-167 (the same method for ITM2 Dir) |
+| **TODO.md row** | — |
+
+## Context
+
+Owner, 2026-12-01: "what if we add ITM2 widesl in our T1 setup", then "In the pool" (Adaptive picks it
+only when it ranks), not a fixed extra lot. No ITM Widesl is in Core-298 or T1. BL-185's sweep froze some
+ITM Widesl cells, with other stops; BL-167 found no gain from ITM2 **Directional** in the same pool.
+
+## Goal
+
+Say with numbers how T1's picks, net result and drawdown change when ITM2 Widesl variants join its pool.
+
+## Out of scope
+
+ITM1 / ITM3, other stops or trails, a fixed extra lot, Adaptive Classic, changing a list weight or the
+Widesl minimum, any live change.
+
+## Plan
+
+### Phase 0 — Pre-register
+Written and committed **before any ITM2 Widesl result is simulated or read**.
+
+- **Hypothesis:** with ITM2 Widesl in the pool, T1's three core picks earn more per day with no deeper
+  drawdown. Null: no difference after costs.
+- **Universe:** Core-298 + T1 (base); the same plus 50 variants `<N|S>_witm2_<HHMM>`: each
+  `strategies/rotation/<N|S>_wide_<HHMM>.yaml` with only the strike type changed to ITM2 (NIFTY from OTM1,
+  SENSEX from OTM2; leg stops, trail, ₹2,500 overall stop and 15:28 exit unchanged), 25 start times each.
+- **Method:** BL-167's: stored results from `daylog.reconstruction` with the new columns appended; list C's
+  three core picks by `pick.score_history` for every session with 63 earlier sessions, from 2025-01-10 to
+  **2026-11-30**. ITM2 Widesl is classed as Widesl (`is_wide` widened inside the script, as production
+  would). Today's live pick rules are applied to every replayed day in both arms: the expiring-index rule
+  (BL-122) and the SL150% cap where its own date applies. The ranking reads unslipped stored results.
+- **Outcome:** rupees at 1 lot a pick, three core picks (Buy left out): gross after 0.5% slippage on every
+  fill, less brokerage (`lot_plans.brokerage`). Statutory charges are not modelled.
+- **Primary metric:** mean daily difference (with minus base), 90% circular block-bootstrap interval
+  (5-day blocks, 2,000 resamples, seed 20261201).
+- **Pass / kill rule:** *adds value* if the interval is wholly above zero AND 2025 and 2026 each have a
+  positive mean difference AND maximum drawdown is no more than 25% deeper than base. *No gain* if the mean
+  difference is zero or below. Otherwise *inconclusive*. Only *adds value* leads to a proposal, and that
+  proposal is forward tracking, not real money.
+- **Secondary, descriptive only:** total, win share, worst day, maximum drawdown, the same without slippage,
+  the year from 2025-12-01, days the picks change, how often ITM2 Widesl is picked (by index, and on expiry
+  days), what it displaces, and each ITM2 Widesl slot's standalone mean beside the same slot's Core Widesl.
+- **Look-ahead check:** the script asserts every ranking reads only days before the day ranked; ITM2 is
+  simulated by the same engine on the same day's bars as every stored variant. Today (2026-12-01), whose
+  gain prompted the question, is outside the window.
+- **Survivorship:** index options only; every collected day in the window, both arms alike.
+- **Data-snooping, stated now:** this history has been read many times; T1's own variants and the list
+  weights were chosen on it (favouring the base); the owner asked after a good ITM2 morning. So this is an
+  in-sample comparison, not a test. One configuration is run; no other depth or stop is tried after reading.
+- **Fill bias:** the engine has no spread, forward-fills minutes with no trade, and ITM options trade less
+  than OTM ones; this favours ITM2.
+- **Hold-out:** none unseen; forward days are the only clean check.
+- **Will not run:** other depths, stops, trails or pools; Classic; a fixed-lot arm; removing the live pick
+  rules. Running one needs `override: <reason>` in the Log.
+
+### Phase 1 — Run and report
+- **Tasks:** `packages/option-backtesting/research/bl248/study.py`; findings in this Log,
+  `research/options/common/rotation-ranking.md` and `research/options/strategies/widesl/strike-premium.md`.
+- **Done when:** every number above is in the Log, whatever it shows.
+
+## Risks
+
+- ITM2 Widesl behaves much like an OTM Widesl, so it may only swap one pick for a similar one.
+
+## Open questions
+
+None: the owner chose "In the pool".
+
+## Log
+
+- 2026-12-01 — created; Phase 0 committed before the run.

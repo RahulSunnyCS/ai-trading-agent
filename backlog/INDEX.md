@@ -97,6 +97,7 @@ Sorted by priority (P0 first), then ID.
 | [BL-178](BL-178-options-lab-polish-leftovers.md) | Options Lab polish left from BL-102: Correlation / Regimes run bar and drawer, Builder arrow keys, "View as YAML", lot size, round-trip test, unused code removed | P3 | Planned | improvement | dashboard |
 | [BL-242](BL-242-silver-dir-forward-paper-test.md) | Forward paper test of SILVERM Dir in the week before expiry: a setting the sweep did not clear, tested forward at the owner's request | P3 | In progress; built, waits for the merge and a scheduler restart (first window 2026-12-15) | research | options / dashboard |
 | [BL-247](BL-247-mcx-1530-entry.md) | MCX commodity Dir and Widesl: does a 15:30 entry beat the same setting at 17:05? Pre-registered on the four minis (BL-218's data and costs), nothing run | P2 | In progress | research | options |
+| [BL-248](BL-248-itm2-widesl-in-t1-pool.md) | ITM2 Widesl added to the T1 ranking pool (50 variants, BL-167's method, after 0.5% slippage), pre-registered | P2 | In progress | research | options |
 
 ## Done / Dropped
 
