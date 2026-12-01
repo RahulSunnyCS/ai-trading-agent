@@ -37,7 +37,7 @@ Last list of jobs and the groups they sit in: the scheduler's `jobs status` and 
 
 ## Goal
 
-Roughly 18–20 jobs instead of 53 (33 after Phase 3), with these true:
+Roughly 18–20 jobs instead of 53 (34 after Phase 3, counting BL-242's silver job from main), with these true:
 
 - A chain starts its next step when the one before it **ends**, not at a guessed clock time; a step
   that must not run early declares `notBefore`.
@@ -140,7 +140,7 @@ per-step failure policy. The rest moved to Phase 2 (below).
 ### Phase 3 — `evening` chain
 - **Done (built 2026-11-19, same branch, not merged or restarted):** one chain `evening` (15:45 trading days)
   replaces `options-evening`, `options-rotation-result`, `options-rotation-t1-update`, `algotest-evening` and
-  `quantiply-evening`: 37 → 33 jobs. Steps, each starting when the one before ends:
+  `quantiply-evening`: 37 → 33 jobs (34 with BL-242's silver spread job). Steps, each starting when the one before ends:
   `collect` → `rotation-update` → `derived-rebuild` (retried 17:15 / 18:45 / 20:15 as before; a failure stops
   the chain) → `t1-update` (`--soft-fail`) → `result` (never before 16:00, retried every 5 minutes to 16:35;
   a failure does not stop the uploads) → `algotest-export`, `algotest-upload`, `algotest-setup` → 

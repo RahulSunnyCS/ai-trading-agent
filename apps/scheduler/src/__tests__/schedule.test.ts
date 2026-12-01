@@ -315,7 +315,7 @@ describe('Angel One login check', () => {
     expect(angel?.alertsItself).toBeFalsy();
   });
 
-  it('has 33 jobs', () => {
+  it('has 34 jobs', () => {
     // BL-141: + live-capture, live-capture-retry; BL-143: + trade-monitor; BL-168: + contract-notes, contract-notes-retry, contract-notes-capital; + contract-notes-retry-1030, -1530
     // BL-012: + check-expiry-calendar (Y4), check-blocked-dates (Y3), universe-refresh-reminder (S3)
     // BL-024: + momentum-journal-score
@@ -332,7 +332,8 @@ describe('Angel One login check', () => {
     // quantiply-deploy-topup (2 become morning-topup)
     // BL-234 Phase 3: - options-evening, options-rotation-result, options-rotation-t1-update,
     // algotest-evening, quantiply-evening (5 become the evening chain)
-    expect(JOBS).toHaveLength(33);
+    // BL-242 (main): + mcx-forward-spread-silver (weekdays 17:05)
+    expect(JOBS).toHaveLength(34);
   });
 });
 
@@ -357,6 +358,33 @@ describe('gold Dir forward test (BL-219)', () => {
     expect(score?.schedule.on('2026-11-30')).toBe(false);
     expect(score?.group).toBe('catalog'); // queues behind the collector
     expect(score?.noRetryExitCodes).toEqual([2]);
+  });
+});
+
+describe('silver Dir forward test (BL-242)', () => {
+  it('reads its own spread at 17:05, the silver entry minute, never the gold 18:00 one', () => {
+    const spread = JOBS.find((job) => job.id === 'mcx-forward-spread-silver');
+    expect(spread?.schedule.at).toBe('17:05');
+    expect(spread?.steps).toEqual([
+      [
+        'uv',
+        'run',
+        '--directory',
+        'packages/option-backtesting',
+        'obt',
+        'mcx-forward',
+        'spread',
+        '--rule',
+        'silverm-dir-before',
+      ],
+    ]);
+    expect(spread?.schedule.on('2026-12-15')).toBe(true); // a Tuesday
+    expect(spread?.schedule.on('2026-12-19')).toBe(false); // a Saturday
+    // the gold job still has no --rule: a bare spread reads gold's only
+    const gold = JOBS.find((job) => job.id === 'mcx-forward-spread');
+    expect(gold?.steps[0]).not.toContain('--rule');
+    // the one nightly score covers every rule
+    expect(JOBS.find((job) => job.id === 'mcx-forward-score')?.steps[0]).not.toContain('--rule');
   });
 });
 
