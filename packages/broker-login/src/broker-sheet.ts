@@ -113,7 +113,8 @@ async function applyTicks(sheet: Locator, byLabel: ReadonlyMap<string, number>):
     await setTick(box, label, broker !== undefined);
     if (broker === undefined) continue;
     // An empty quantity is ticked afresh. Not seen on the live page: the empty boxes in the
-    // 2026-11-30 capture were blanked by safeScreenshot itself, which empties every input.
+    // 2026-11-30 capture were blanked by safeScreenshot itself, which empties every input except
+    // checkboxes and radios.
     const input = cardOf(box).locator('input[type=number]');
     if ((await input.count()) && (await input.inputValue()) === '') {
       await setTick(box, label, false);

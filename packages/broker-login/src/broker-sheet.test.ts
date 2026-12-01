@@ -118,6 +118,21 @@ describe('tickBrokers with quantities', () => {
     await p.context().close();
   });
 
+  it('steps a quantity back down', async (t) => {
+    if (skip) return t.skip(skip);
+    const p = await open();
+    // ticked already, standing above the quantity wanted
+    await p.locator('[data-b="Finvasia"] .row').click();
+    await p.locator('[data-b="Finvasia"] input[type=number]').evaluate((e) => {
+      (e as HTMLInputElement).value = '3';
+      const total = e.closest('.qty')?.querySelector('.tot');
+      if (total) total.textContent = '= 3';
+    });
+    await tick(p, new Map([['finvasia', 1]]));
+    assert.equal(await quantity(p, 'Finvasia'), '1');
+    await p.context().close();
+  });
+
   it('stops when the quantity will not move', async (t) => {
     if (skip) return t.skip(skip);
     const p = await open(true);
