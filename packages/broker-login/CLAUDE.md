@@ -209,7 +209,7 @@ week, until disabled.
 
 - `src/strategy-upload.ts` (+ pure `src/strategy-plan.ts`) puts the day's rotation picks into AlgoTest as saved
   strategies through the website (AlgoTest support OK'd it by phone, 2026-10-19). `--apply` needs
-  `ALGOTEST_UPLOAD=on`, deleting also `--allow-delete` (the `algotest-evening` job passes it since 2026-10-20); it
+  `ALGOTEST_UPLOAD=on`, deleting also `--allow-delete` (the `algotest-upload` step of the scheduler's `evening` chain passes it since 2026-10-20); it
   only ever deletes what its ledger (`TRADING_DATA_ROOT/rotation/algotest/ledger.jsonl`) says it uploaded, and never
   one deployed on /live or set to repeat on a weekday there. A delete never clicks: `src/strategy-delete.ts` makes
   AlgoTest's own API call (`docs/algotest-execution.md` §7) for the `_id` recorded in the ledger when the strategy
@@ -234,7 +234,10 @@ week, until disabled.
   09:25 deploy check reads the evening list too. Without `--morning` it deploys today's recorded picks (by hand).
   `--apply` and `--check` need `ALGOTEST_DEPLOY=on`. "Activate" opens the broker sheet (BL-197): it ticks every broker
   whose AlgoTest row uploads the list (`algotestDeployBrokers`, `checkBrokerSheet`), presses "Activate on n
-  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. It waits for /live's
+  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. The sheet opens empty and AlgoTest may tick brokers itself
+  once it has loaded (2026-11-30), so `broker-sheet.ts` waits for it to hold still before reading, sets the
+  ticks again (3 tries) if the page changed them, and `assertSheet` reads which brokers are ticked and their
+  quantities once more right before Activate. It waits for /live's
   "Broker Login n/m" (rendered after the rows; also read split over lines); a count the page does not show is
   unread (`brokersLoggedIn: null`, `brokerRefusal`), refused as such, never as "0/0", and every refusal saves a
   `deploy-refused` screenshot and HTML (2026-11-03).
@@ -243,7 +246,7 @@ week, until disabled.
   manifest's `accounts` (`alone` when one account trades alone) names copies, `T1 · <variant> · ×N`; the tool
   deploys the one-lot `T1 · <variant>` once, ticks only the accounts that trade it and sets each account's
   Quantity Multiplier on the broker sheet to its N (`broker-sheet.ts` `tickBrokers`: the card's own Increase /
-  Decrease buttons, the number and the card's `= N` total read back; anything else stops before Activate). A copy
+  Decrease buttons, visible only while the stepper is hovered, the number and the card's `= N` total read back; anything else stops before Activate). A copy
   with no one-lot strategy is deployed as it is at 1. The morning run also refuses an export whose manifest
   `settings_version` is not the settings' current version (`staleExport`; the exporter stamps it under
   `--from-settings` with a `settings_layout` hash, and `--only-missing` exports again only when the layout moved, otherwise restamps the version, so a save of capital or margin never changes the traded list), with a Telegram message; a hand
@@ -251,17 +254,28 @@ week, until disabled.
   sheet's multiplier (the ×2 copies keep the one-lot figure and rely on leg lots), and the 09:25 check reads each
   account's own strategies from the split (`placements`) but not their quantities. Tests: `deploy-quantity.test.ts`,
   `broker-sheet.test.ts` (Chromium against a stand-in of the sheet).
-  `--setup` (BL-197, the last step of `algotest-evening`) sets up the next session's picks instead: each
+  `--setup` (BL-197, the `algotest-setup` step of the scheduler's `evening` chain) sets up the next session's picks instead: each
   sheet checked (multiplier 1, NRML, no day ticked, execution time = entry) and saved with Trade monitoring
   on Candle Close; it deploys nothing, so it needs `ALGOTEST_UPLOAD=on`, not `ALGOTEST_DEPLOY`.
   A sheet set up before (its save button reads "Update Execution Settings": the morning activation reopens
   last evening's) is only checked for Candle Close and no day ticked, then closed with Cancel, never saved
   again (`src/live-sheet.ts`, tested against a stand-in page in `live-sheet.test.ts`).
+  The deployer's /live reads and the uploader's deployed check (what the evening run may delete) go
+  through `openLive` (`src/live-ready.ts`; the trade monitor's do not): it waits for the page's deployments call,
+  because the rows render first with "0 Deployed" and a click made then does nothing (2026-11-25, 2026-11-27).
 - Their locators are `strategyPage` and `livePage` in `src/selectors.ts`, like every other. Both read
   `latest-<book>.json`, written by `obt rotation algotest-export`. The page contract is in
   `docs/algotest-execution.md` §7. Use a desktop viewport (1440 x 900): below about 500 px AlgoTest hides "Save
   Strategy".
 
+
+## AlgoTest daily book stop (2026-11-27)
+
+`src/broker-stop.ts` (+ pure `src/broker-stop-plan.ts`) sets each AlgoTest row's `mtmSl` (Settings ›
+Automation, null = off) as that broker's stop on AlgoTest, over API calls
+(`docs/algotest-execution.md` §7, "Broker stop"): before 09:15 only, stop loss only (target and trail
+sent back), read back, one Telegram. Dir ×2 adds the doubled pick's own stop. `--apply` needs
+`ALGOTEST_DEPLOY=on`. First step of `algotest-activate`; it never ends that chain.
 
 ## Trade monitor (BL-143): margin, deploy and loss checks, read-only
 
@@ -273,9 +287,8 @@ week, until disabled.
   keep two sessions per user), checked at every login (after the lock wait) and every use of an open session;
   `DEPLOY_CHECK` at 09:25; `LOSS_ALERTS` every minute 09:25-15:30. All off = no login. Before every login, at any
   hour, it reads the scheduler's `GET /jobs` (`jobsStillToEnd` over `PLATFORM_JOBS`: AlgoTest `algotest-activate`,
-  `algotest-deploy-check`, `algotest-evening`; Quantiply `quantiply-topup`,
-  `quantiply-deploy-topup`, `quantiply-disable`, `quantiply-evening`, `quantiply-deploy`; both: BL-141's
-  `live-capture` and `live-capture-retry`), and again under the
+  the `evening` chain (BL-234); Quantiply `morning-topup`, `evening`, `quantiply-deploy`; both: the
+  `close-out` chain (BL-234: the deploy check, BL-141's `live-capture` and its retry, `quantiply-disable`)), and again under the
   login lock right before the login (`jobsStillToEnd`, then `jobsWait`). A run of one of them in progress today
   always blocks (a 10:30 wake into a deploy-topup catch-up, a hand `jobs run`, an orphaned step after a scheduler
   restart) while `GET /jobs` reports it `alive` (its writer or its step's process group exists), however old: a
