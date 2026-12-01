@@ -80,3 +80,8 @@ None: the owner chose "In the pool".
 ## Log
 
 - 2026-12-01 — created; Phase 0 committed before the run.
+- 2026-12-01 — before any ITM2 result was simulated: "after 0.5% slippage on every fill" means 0.5% of each
+  entry and exit on the path actually traded (commit `8c4c3d29`'s method), computed in the script for both
+  arms. The stored slippage copy is not read: `8c4c3d29` is not on `main`, and the copy's rows from
+  mid-November use the older two-simulation method. A parity run before this note re-simulated 36 Core
+  Widesl rows: unslipped gross matched the store on all of them.
