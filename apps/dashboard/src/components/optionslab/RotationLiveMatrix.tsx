@@ -114,7 +114,13 @@ function BookGrid({
                 </div>
                 <div className="text-[11px] text-faint">
                   {r.sub}
-                  {r.state === 'waiting' ? ' · waiting' : r.state === 'closed' ? ' · closed' : ''}
+                  {r.notTraded
+                    ? ' · not traded'
+                    : r.state === 'waiting'
+                      ? ' · waiting'
+                      : r.state === 'closed'
+                        ? ' · closed'
+                        : ''}
                 </div>
               </Td>
               {r.cells.map((cell, i) => {
@@ -128,7 +134,9 @@ function BookGrid({
                     tone={cellTone(cell.value, rowScale)}
                     title={
                       cell.value === null
-                        ? `${r.label}: not entered by ${col?.label}`
+                        ? r.notTraded
+                          ? `${r.label}: not traded at your lots`
+                          : `${r.label}: not entered by ${col?.label}`
                         : `${r.label} at ${col?.label}: ${money(cell.value)}${cell.held ? ' (ended; last value held)' : ''}`
                     }
                   />

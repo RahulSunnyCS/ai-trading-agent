@@ -112,7 +112,9 @@ async function applyTicks(sheet: Locator, byLabel: ReadonlyMap<string, number>):
     const broker = wantedLabel(label, byLabel);
     await setTick(box, label, broker !== undefined);
     if (broker === undefined) continue;
-    // A box AlgoTest ticked itself shows an empty quantity (2026-11-30): tick it afresh.
+    // An empty quantity is ticked afresh. Not seen on the live page: the empty boxes in the
+    // 2026-11-30 capture were blanked by safeScreenshot itself, which empties every input except
+    // checkboxes and radios.
     const input = cardOf(box).locator('input[type=number]');
     if ((await input.count()) && (await input.inputValue()) === '') {
       await setTick(box, label, false);
@@ -169,7 +171,7 @@ export function activateLabelIsFor(label: string, n: number): boolean {
 
 /**
  * The ticked broker's card ("Quantity Multiplier: 1 x [- n +] = n", seen 2026-11-06 in the
- * owner's session): step the number with its own Increase / Decrease buttons until it reads
+ * owner's session): step the number with its own Increase / Decrease buttons (shown on hover) until it reads
  * `want`, then check the card's total says the same.
  */
 async function setQuantity(box: Locator, label: string, want: number): Promise<void> {
@@ -183,6 +185,9 @@ async function setQuantity(box: Locator, label: string, want: number): Promise<v
     throw new Error(`${label}'s quantity reads "${await input.inputValue()}" on the broker sheet`);
   for (let step = 0; have !== want; step++) {
     if (step >= 20) throw new Error(`could not set ${label}'s quantity to ${want}`);
+    // the two buttons are invisible until the stepper is hovered, and an invisible button has no
+    // role to find: hover the number between them first
+    await input.hover();
     await card
       .getByRole('button', { name: have < want ? 'Increase' : 'Decrease', exact: true })
       .click();
