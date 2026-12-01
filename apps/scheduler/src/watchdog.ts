@@ -24,6 +24,12 @@ const CONFIRM_STEP_MS = 10_000;
 const SLEPT_MS = 30_000;
 /** How long a restart waits for running jobs before going ahead anyway. */
 const MAX_DEFER_MS = 20 * 60_000;
+/**
+ * All-day single-step jobs: their detached step survives `launchctl kickstart -k` (and
+ * `restartIfInterruptedUntil` starts them again), so waiting on them buys nothing and would
+ * hold every market-hours restart for the full limit.
+ */
+export const ALL_DAY_JOBS: ReadonlySet<string> = new Set(['rotation-live-board', 'trade-monitor']);
 const LABEL = 'com.ai-trading-agent.scheduler';
 
 export interface WatchdogState {
@@ -176,7 +182,9 @@ export function runningWork(
       // Liveness is the step's process group only. Every row's `pid` is the scheduler's own,
       // alive during a stall, so counting it would make every open row (the all-day
       // rotation-live-board and trade-monitor) hold the restart for the full limit.
-      const open = history.open().filter((row) => rowAlive(row, () => false, groupAlive));
+      const open = history
+        .open()
+        .filter((row) => !ALL_DAY_JOBS.has(row.job) && rowAlive(row, () => false, groupAlive));
       return [...stop, ...open.map((row) => row.job)];
     } finally {
       history.close();

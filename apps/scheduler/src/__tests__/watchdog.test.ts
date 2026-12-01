@@ -176,6 +176,24 @@ describe('watchdog safeguards', () => {
     ).toEqual([]);
   });
 
+  it('does not wait for an all-day job whose step is alive', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'watchdog-'));
+    const db = join(dir, 'scheduler.db');
+    const h = new History(db);
+    const at = new Date(T0);
+    for (const job of ['rotation-live-board', 'trade-monitor', 'deploy']) {
+      h.setChild(h.start(job, 'schedule', null, '/dev/null', at), 515151);
+    }
+    h.close();
+    expect(
+      runningWork(
+        db,
+        () => false,
+        () => true,
+      ),
+    ).toEqual(['deploy']);
+  });
+
   it('keeps a message Telegram refused', async () => {
     const unsent = await deliver(['a', 'b'], async (text) => (text === 'a' ? 'failed' : 'sent'));
     expect(unsent).toEqual(['a']);

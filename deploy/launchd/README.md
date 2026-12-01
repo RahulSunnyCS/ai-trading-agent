@@ -54,7 +54,8 @@ while its timer stopped, and nothing ran for eleven hours. The loop now writes `
 
 - no job running: the scheduler is restarted (`launchctl kickstart -k`) and Telegram says so;
 - work running (an open run whose step's process group is still alive; the run's pid is the
-  scheduler's own and is ignored; a stop-button square-off, or a history that cannot be read):
+  scheduler's own and is ignored; the all-day `rotation-live-board` and `trade-monitor` never count,
+  their detached step survives the restart; a stop-button square-off, or a history that cannot be read):
   Telegram says so, and the restart waits for it, at most 20 minutes. A subprocess step already
   started keeps running after the restart; in-process work (the backup, the summaries) does not,
   nor do later steps and retries, and an open run's slot is not run again;
