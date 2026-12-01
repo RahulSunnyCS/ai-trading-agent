@@ -36,11 +36,11 @@ export interface ChainOptions {
   /** Run only these steps; the others are left out of the run and count as done. */
   only?: string[] | undefined;
   /**
-   * Takes a step's group when the chain gets to it, and holds it to the end. Resolves with why it could
+   * Takes a step's group when the chain gets to it, and holds it until a step that does not use it runs. Resolves with why it could
    * not (another job holds it past the wait), or null.
    */
   acquire?: ((group: string) => Promise<string | null>) | undefined;
-  /** Lets a group go once no later step needs it, so another job need not wait for the chain's end. */
+  /** Lets a group go when the step about to run does not use it, so another job need not wait for the chain's end. */
   release?: ((group: string) => void) | undefined;
 }
 
@@ -105,20 +105,11 @@ export async function runChain(
       fixHint: step.fixHint,
     });
 
-  // The last step that needs each group among those that run: after it the group is let go.
-  const lastUse = new Map<string, number>();
-  for (const [i, step] of chain.entries())
-    if (step.group && (!options.only || options.only.includes(step.id))) lastUse.set(step.group, i);
+  // Groups held now. A step that runs lets go of every group it does not use and takes its own (again,
+  // if it let it go earlier), so a group is held only while the step in hand needs it.
   const holding = new Set<string>();
 
   for (const [i, step] of chain.entries()) {
-    for (const group of [...holding]) {
-      if ((lastUse.get(group) ?? -1) < i) {
-        holding.delete(group);
-        options.release?.(group);
-        log(`· ${group} group let go: no later step needs it`);
-      }
-    }
     // not picked (Apply now runs one platform's steps): left out, and counted as done so the steps
     // that require it still run
     if (options.only && !options.only.includes(step.id)) {
@@ -190,6 +181,15 @@ export async function runChain(
       note(step, 'late', 0, 0, reason);
       log(`· ${step.id}: ${reason}`);
       continue;
+    }
+
+    // about to run: let go of the groups this step does not use (another job may take them while it runs)
+    for (const group of [...holding]) {
+      if (group !== step.group) {
+        holding.delete(group);
+        options.release?.(group);
+        log(`· ${group} group let go: ${step.id} does not use it`);
+      }
     }
 
     if (step.notBefore) {

@@ -47,9 +47,9 @@ summary flags anything but `main`).
   login sent or an algo enabled must not repeat: say so in the alert, and the owner picks `--from <step>` to run
   it or `--from <the next>` to skip it. The alert (`alertChain`) is ONE message naming each failed or skipped
   step with its own `fixHint`, and what passed; a step that `alertsItself` and really ran is left out. A chain
-  takes a step's `group` when it gets to that step and lets it go after the last step that needs it (Phase 3: the
+  takes a step's `group` when it gets to that step and lets it go when a step that does not use it runs, and takes it again when a later step needs it (Phase 3: the
   `evening` chain starts at 15:45 without waiting for the close-out's `quantiply` group, takes it at its first
-  AlgoTest step, and lets `catalog` go after `t1-update` for the whole upload stretch; the groups a chain holds now
+  AlgoTest step, and lets `catalog` go while the upload steps run, taking it again for `t1-catch-up`; the groups a chain holds now
   are rows in `run_groups`, so another job waits only while one is really held; two jobs that each take one group
   and then want the other's would deadlock, and none does; `groupsOf(job, only)` is every group a run can hold). `jobs run <chain> --only a,b` / `{"only": [...]}` runs just those steps (the dashboard's Apply now:
   the others count as done, no rows, no resume). `step.ts` holds `runStep` (one spawned command,

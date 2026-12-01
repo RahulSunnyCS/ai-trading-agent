@@ -869,10 +869,10 @@ const BASE_JOBS: Job[] = [
     // message, each platform's upload and the T1 recheck go on whatever the one before did, and the
     // alert names each step with its own fix. Both platforms' uploads must be in by next morning
     // (08:02 / 08:11), which is the real deadline.
-    // The groups: the data steps write the catalog (`catalog`); the Quantiply steps log in to
-    // Quantiply (`quantiply`), so they start after the close-out's switch-off, which is listed
-    // before this chain. The AlgoTest steps have none. A run holds the groups of the steps that run
-    // (an Apply now of one platform holds only that platform's).
+    // The groups: the data steps write the catalog (`catalog`); the AlgoTest and Quantiply
+    // steps share the platform-login group (`quantiply`), so they start after the close-out's switch-off, which is listed
+    // before this chain. A run holds a group only while the step in hand uses it: a step lets go of
+    // the groups it does not use and takes its own again when it needs it.
     id: 'evening',
     description:
       "The evening, in order (BL-234): collect the day's 1-minute option data and run every leg-wise strategy (`obt daily`), store the rotation results (BL-058), rebuild the derived tables, store the T1 track's results (a T1 problem alerts itself and never stops the rest); at 16:00 or when the data is in, send the day's rotation result (BL-125); then put tomorrow's expected picks into AlgoTest (BL-137: export, replace, set up execution; never deploys) and into Quantiply (BL-139: export, create, delete the finished algos; never enables), each only once its switch (`ALGOTEST_UPLOAD`, `QUANTIPLY_UPLOAD`) is on; last, the T1 catch-up: store a T1 day that is still missing and send its part of the result. A step that fails does not stop the ones that do not need it; the failure alert names each step with its own fix",

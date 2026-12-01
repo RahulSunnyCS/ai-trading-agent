@@ -557,13 +557,18 @@ describe('a chain’s groups (BL-234 Phase 3)', () => {
   });
 
   it('takes a group again when a later step needs it after letting it go', async () => {
+    const release = gate('go3');
     const job = chainJob('evening', [
       step('data', { group: 'catalog' }),
-      step('mid'),
+      gated('mid', release),
       step('again', { group: 'catalog' }),
     ]);
     ctx.jobs = [job];
-    const result = await runJob(job, ctx, 'manual');
+    const running = runJob(job, ctx, 'manual');
+    await tick(80); // `data` has run; the chain is now in `mid`, which needs no group
+    expect(ctx.history.groupHolders('catalog', [], 0)).toEqual([]); // released in between
+    writeFileSync(release, '');
+    const result = await running;
     expect(result.ok).toBe(true);
     expect(marks()).toEqual(['data', 'mid', 'again']);
   });
