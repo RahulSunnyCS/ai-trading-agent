@@ -218,7 +218,10 @@ week, until disabled.
   A STOP also writes `STOP` beside the ledger, and every later run holds its deletes until the owner removes it.
   The id comes from the save answer, else from the one new id a fresh listing shows under the name; an upload
   whose id cannot be read is flagged at once. A strategy named by the tool stays the tool's even if the owner edits
-  it in place ("Update" keeps its id); rename it to keep it. Uploads before 2026-10-20 had no id: `--record-ids`
+  it in place ("Update" keeps its id); rename it to keep it. The evening run never carries a pick over to the
+  next session: every strategy it uploaded for an earlier session is deleted and the next session's picks uploaded
+  afresh, an unchanged one included, so an edit made on AlgoTest during the day never trades again (owner,
+  2026-11-18; `plan` `refreshed`); a retry the same evening keeps what it already uploaded for that session. Uploads before 2026-10-20 had no id: `--record-ids`
   adds it once from the listing (ledger only); it cannot tell a tool upload from the owner's copy of the same
   name, so it was run once, supervised.
 - `src/strategy-deploy.ts` (+ pure `src/deploy-plan.ts`) activates strategies on /live. `--morning` (BL-197 Phase 2,
@@ -231,7 +234,10 @@ week, until disabled.
   09:25 deploy check reads the evening list too. Without `--morning` it deploys today's recorded picks (by hand).
   `--apply` and `--check` need `ALGOTEST_DEPLOY=on`. "Activate" opens the broker sheet (BL-197): it ticks every broker
   whose AlgoTest row uploads the list (`algotestDeployBrokers`, `checkBrokerSheet`), presses "Activate on n
-  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. It waits for /live's
+  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. The sheet opens empty and AlgoTest may tick brokers itself
+  once it has loaded (2026-11-30), so `broker-sheet.ts` waits for it to hold still before reading, sets the
+  ticks again (3 tries) if the page changed them, and `assertSheet` reads which brokers are ticked and their
+  quantities once more right before Activate. It waits for /live's
   "Broker Login n/m" (rendered after the rows; also read split over lines); a count the page does not show is
   unread (`brokersLoggedIn: null`, `brokerRefusal`), refused as such, never as "0/0", and every refusal saves a
   `deploy-refused` screenshot and HTML (2026-11-03).
@@ -254,11 +260,22 @@ week, until disabled.
   A sheet set up before (its save button reads "Update Execution Settings": the morning activation reopens
   last evening's) is only checked for Candle Close and no day ticked, then closed with Cancel, never saved
   again (`src/live-sheet.ts`, tested against a stand-in page in `live-sheet.test.ts`).
+  The deployer's /live reads and the uploader's deployed check (what the evening run may delete) go
+  through `openLive` (`src/live-ready.ts`; the trade monitor's do not): it waits for the page's deployments call,
+  because the rows render first with "0 Deployed" and a click made then does nothing (2026-11-25, 2026-11-27).
 - Their locators are `strategyPage` and `livePage` in `src/selectors.ts`, like every other. Both read
   `latest-<book>.json`, written by `obt rotation algotest-export`. The page contract is in
   `docs/algotest-execution.md` §7. Use a desktop viewport (1440 x 900): below about 500 px AlgoTest hides "Save
   Strategy".
 
+
+## AlgoTest daily book stop (2026-11-27)
+
+`src/broker-stop.ts` (+ pure `src/broker-stop-plan.ts`) sets each AlgoTest row's `mtmSl` (Settings ›
+Automation, null = off) as that broker's stop on AlgoTest, over API calls
+(`docs/algotest-execution.md` §7, "Broker stop"): before 09:15 only, stop loss only (target and trail
+sent back), read back, one Telegram. Dir ×2 adds the doubled pick's own stop. `--apply` needs
+`ALGOTEST_DEPLOY=on`. First step of `algotest-activate`; it never ends that chain.
 
 ## Trade monitor (BL-143): margin, deploy and loss checks, read-only
 

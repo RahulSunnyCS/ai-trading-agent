@@ -1,6 +1,6 @@
 # Options: rotation ranking (DRB and lists A / B / C / REF)
 
-**Status:** Tested · **Last updated:** 2026-11-08
+**Status:** Tested · **Last updated:** 2026-11-26
 
 ## What it is
 
@@ -57,9 +57,12 @@ per lot-day is above zero and its drawdown per lot is no worse.
 | BL-214 | Core Adaptive and Adaptive Tuned (T1) re-derived over 2021-11 → 2024-10-08, NIFTY variants only (322 run over 785 days in a separate store; 722 scored), against the fixed base and random baskets, before T1's settings were chosen | **Lead not reproduced**: T1 − base −₹114 [−222, −10] per lot-day after 0.5 % slippage (−₹68 [−176, +36] without), Core − base −₹115, T1 − Core +₹1 [−73, +73] (+₹109 [+34, +187] in 2024-10 → 2026-11 on the same NIFTY-only books); T1's deepest drawdown −₹66k (Jun–Sep 2024, 77 sessions, not recovered by 8 Oct), today's −₹29.5k is as deep or deeper on 5 % of days; all three books beat random baskets over the whole window. Registered reading: no evidence either way (range wholly below zero, a case the rule did not name). In-sample, NIFTY only | [BL-214][bl214] |
 | BL-215 | Re-tuning T1's settings every period (T1's own selection method, BL-104 rule R1, on the year / half-year before, then trading the next), NIFTY only, 4 twelve-month and 9 six-month folds 2022-04 → 2026-11, against the first set frozen, Core NIFTY Adaptive and the fixed base | **No evidence either way**: re-tune − Core +₹4 [−41, +49] per lot-day after 0.5 % slippage (12-month, 2 of 4 folds won) and +₹32 [−23, +90] (6-month, 6 of 9); it lost 5 of 7 test periods before 2024-10 and won all 6 after; re-tune − base −₹79 [−173, +16] / −₹68 [−167, +27]; deepest drawdown −₹62k / −₹81k against Core's −₹50k; 0–29 % of settings survive a re-tune. Registered, out of sample for the selection (the test days were read before by BL-214) | [BL-215][bl215] |
 | BL-216 | A sixth criterion: the last-5-day range band (calm / mid / wide by the trailing 250 sessions, each variant's own index) fitted like the VIX band, at 20 % (others × 0.8) and 10 %, list C replayed on T1 and Core 2025-01 → 2026-11 | **Killed**: R20 − base T1 −₹257 [−460, −43] a day (2 years), −₹296 (1 year); Core −₹150 [−353, +44] and a drawdown −₹48k against −₹39k; R10 worse too; picks changed on ~2 days in 3. Registered, in-sample (the period was read by range on 2026-11-07) | [BL-216][bl216] |
+| BL-232 | Family-band weight 15 % (list C's 5 %) with three stop-loss families (Dir, Widesl ≤ 100 % stop, Widesl > 100 %) in place of type × start band, over the T1 pool; fit window 2025-01-10 → 2025-10-08, controls for the weight alone, the key alone and key × band | **Killed** on the fit window: −₹68 [−462, +377] per lot-day against list C (−₹58 [−454, +396] at 0.5 % slippage), drawdown 14 % deeper; the weight alone −₹332 [−632, −35]; confirmation window left unread | [BL-232][bl232] |
 | BL-154 | Adaptive's weekday / DTE / VIX fits shrunk toward the variant's own window mean by n/(n+10); plus opening-gap and previous-day-range bands (÷ ATR, terciles) at weight 10 from weekday; P1 decides, 20 label shuffles | **Killed**: on P1 shrinkage −₹24 per lot-day [−116, +75], 1 of 20 shuffles above it, drawdown 21% deeper; labels −₹20 [−91, +48]. Out of P1 shrinkage is wholly negative (P2 −₹172 [−321, −38], whole span −₹71 [−146, −1]); the more weight on the plain mean, the worse. Today's fits beat all 20 label shuffles on P2 and the whole span (17 of 20 on P1). Gross, 431 days 2025-01 → 2026-10 | [BL-154][bl154] |
 | BL-090 | A cap in `select`: no two core picks above trailing 63-day Pearson 0.5 / 0.6 / 0.7, lists A / B / C / REF, on BL-075's P1 / P2 / P3 (248 variants, P3 NIFTY only); pass = drawdown 10% shallower with net at most 5% lower in 2 of 3 periods | **Killed** for all 12 cells (best: 1 period). Drawdown is often shallower but net falls; in P2 every cap loses 28%–105% of net. Before charges, lists in-sample | [BL-090][bl090] |
 | BL-167 | ITM2 Dir added to the Adaptive universe (Core-298; Core-298 + T1), in-sample, 431 days | **No gain**: Core −₹57 a day (interval −235 to +118), T1 −₹74 (−258 to +108); Core drawdown 25% shallower, T1's 11% deeper; 75–78% of Core's ITM1 picks and 51–58% of its ATM picks are dropped (ITM2 enters in their place) | [BL-167][bl167] |
+| BL-244 | Does the order predict: top 10 Widesl / 5 Dir against bottom, pool and same-index same-time peers; ranks 1–5; who fills the bottom (T1 and Core, 2025-01 → 2026-10; NIFTY 2021-11 → 2024-10-08) | **Top − bottom not shown** on T1 (Widesl +₹137 [−16, +288], Dir +₹98 [−81, +277] per lot-day net after 0.5 % slippage; positive in all 8 cells, passes only Core Widesl 2021-24); top − pool +₹191 / +₹175 clears zero on T1 2025-26 (+₹84 / +₹62 in 2021-24), top Widesl − peers +₹59 [−22, +134]; ranks 1–2 minus 4–5: passes for T1 Widesl 2025-26 (+₹189 [+11, +364], one half +₹4), not for Dir, and not for Widesl in 2021-24. In-sample | [BL-244][bl244] |
+| BL-245 | A 15 / 30 minute start gap between picks of the same kind, either index (T1 primary and Core, 2025-01 → 2026-10; NIFTY 2021-11 → 2024-10-08) | **Killed**: T1 −₹175 [−333, −8] and −₹174 [−304, −46] per lot-day on changed days, worst drawdown 15 % / 25 % deeper; Core earns 18–22 % less with a drawdown 17 % / 15 % shallower; no better than swapping the same picks at random. In-sample | [BL-245][bl245] |
 | BL-189 | `select`'s Widesl minimum: exactly two Widesl + one Dir every day (the best Dir forced in on three-Widesl days) vs at least two | **Keep as it is**: T1 2025-26 −₹55 [−97, −18] net per margin lot-day for the strict rule (68 of 434 days differ); NIFTY 2022-24 T1-N +₹4 [−19, +29], Core-N +₹66 [+36, +100] | [BL-189][bl189] |
 | BL-190 | A pick finished by 12:15 (stopped, no entry left) replaced by the strongest later Widesl or Dir by the morning composite | **Killed**: T1 2025-26 Widesl −₹9 [−56, +38], Dir −₹10 [−55, +35] (95 %), drawdown deeper; NIFTY 2022-24 +₹9 / +₹7; no better than a random replacement | [BL-190][bl190] |
 
@@ -84,6 +87,13 @@ per lot-day is above zero and its drawdown per lot is no worse.
 - Before T1's settings were chosen (BL-214, NIFTY-only, 2021-11 → 2024-10-08, 722 sessions): T1 did not beat the fixed base (−₹114 [−222, −10] per lot-day after 0.5 % slippage) and did not beat Core (+₹1 [−73, +73]); its lead over Core appears only from 2024-10 (+₹109 [+34, +187]), the period it was tuned on. Its drawdowns of ₹15k+ were frequent (16 in the window, most recovered in 7–56 sessions, the worst ₹66k and still open after 77), and each of its three deepest began after a strong run (it beat 80–100 % of random baskets in the ten sessions before the high) and ran at 1–3 % of random baskets down to the trough, the pattern of the 2026 drawdown. SENSEX picks, in the live book, are not tested here (no usable SENSEX days before 2025).
 - Re-running T1's sweep every year or half-year (BL-215, NIFTY only, 2022-04 → 2026-11, registered) did not reliably beat leaving Core Adaptive alone (+₹4 [−41, +49] and +₹32 [−23, +90] per lot-day after 0.5 % slippage): it lost before 2024-10 and won after, swapped most settings each time and drew down deeper. So T1 is not re-tuned on a schedule; a new set would run as a paper track beside it with a pass rule registered first. Over the same NIFTY span Core Adaptive was below the fixed base on the 6-month folds (−₹101 [−189, −18]).
 - The day's range known at 09:17 (the mean of the last five sessions) does not help the ranking (BL-216): fitted like the VIX band it changed most days' picks and lowered T1 by ₹257 a day and Core by ₹150 a day over two years. The range that matters is the day's own, which is not known when the picks are made (BL-111 Log, 2026-11-07).
+- A 15 % family weight hurts and the stop-loss family key adds nothing over type × start band (BL-232, T1 pool, fit
+  window 2025-01-10 → 2025-10-08, 184 days, killed, confirmation window unread): the weight alone −₹332 [−632, −35] per
+  lot-day, the key alone −₹34 [−372, +316], both −₹68 [−462, +377] with the drawdown 14 % deeper, key × start band
+  +₹1 [−219, +227]; the start band carries what the three-family key loses. The 14 % is worked out from the item's two
+  drawdown figures (24,403 / 21,340); the item's Result now states it too.
+- The composite separates the top from the average strategy better than it separates ranks (BL-244): on T1 2025-26 the top 10 Widesl / 5 Dir made ₹262 / ₹290 a lot-day against pool averages of ₹72 / ₹114, but the bottom made ₹125 / ₹192, so a low rank is not a warning; much of the Widesl lead is its preference for 09:17–10:02 starts; ranks 1–5 are not a dependable preference order. No strategy owns the bottom of the ranking.
+- Spacing picks of the same kind apart in start time does not help: a 15 or 30 minute gap earns less than today's book and the drawdown goes either way (BL-245; BL-069 B4's 90 minutes had no effect on the older universe).
 - Charges: lists A / B / C / REF pay ₹80–81k each in P1 at ₹13 an order ([charges](charges.md)).
 - In-sample comparison only, not BL-100's test: over 2025-10-09 → 2026-10-09 the full pool earned more
   per lot-day than both restricted pools for every list (A ₹383.6 full vs ₹309.1 / ₹268.6), gross
@@ -93,6 +103,8 @@ per lot-day is above zero and its drawdown per lot is no worse.
 
 - The forward read-out after 60 trading days from 2026-10-12 (the only unseen test).
 - BL-100 on P3.
+- Whether a plain "morning starts" preference does as well as the ranking (a lead from BL-244's peers
+  comparison), and whether T1's NIFTY ₹150 Widesl (`N_p150-t1s11`, SL 60 %), often among the day's worst, loses money in the book.
 - An absolute 0–100 confidence beside the rank was tested and killed on one definition
   ([rotation confidence](rotation-confidence.md), BL-210); a rescaled version is untested.
 
@@ -134,7 +146,10 @@ per lot-day is above zero and its drawdown per lot is no worse.
 [bl090]: ../../../backlog/BL-090-strategy-correlation-and-diverse-baskets.md
 [bl167]: ../../../backlog/BL-167-itm2-in-adaptive-and-t1.md
 [bl189]: ../../../backlog/BL-189-strict-two-widesl-one-dir.md
+[bl244]: ../../../backlog/BL-244-does-rank-order-predict.md
+[bl245]: ../../../backlog/BL-245-same-kind-start-gap.md
 [bl190]: ../../../backlog/BL-190-replace-early-stopped-pick.md
 [bl214]: ../../../backlog/BL-214-t1-five-year-out-of-sample.md
 [bl215]: ../../../backlog/BL-215-annual-retune-walk-forward.md
 [bl216]: ../../../backlog/BL-216-range-band-fit-poc.md
+[bl232]: ../../../backlog/BL-232-family-band-by-stoploss.md
