@@ -118,3 +118,24 @@ export function staleExport(
       : `under settings v${manifestVersion}`;
   return `the export was made ${made}, Settings › Automation is now v${settingsVersion}: export again (obt rotation algotest-export --from-settings --preview --only-missing), nothing activated`;
 }
+
+/**
+ * The export against the list the evening message saved for the day (`rotation/result-notifications/
+ * <day>.tentative.json`, which is what the day's journal entry records and trades: owner, 2026-11-09).
+ * The 16:40 upload once ranked from results that were not all in (2026-12-03), so the export named
+ * other strategies than the saved list and the morning activated them. Null when they agree or when
+ * nothing was saved (no list to hold the export to); otherwise the reason to refuse.
+ */
+export function savedListMismatch(
+  book: string,
+  exported: { variant: string; addon?: boolean }[],
+  saved: { core?: unknown; buy?: unknown } | null | undefined,
+): string | null {
+  if (!saved || !Array.isArray(saved.core)) return null;
+  const names = (xs: unknown): string[] => (Array.isArray(xs) ? xs.map(String) : []).sort();
+  const core = names(exported.filter((s) => !s.addon).map((s) => s.variant));
+  const want = names(saved.core);
+  const same = core.length === want.length && core.every((v, i) => v === want[i]);
+  if (same) return null;
+  return `the ${book.toUpperCase()} export holds ${core.join(', ') || 'nothing'} but the evening's saved list is ${want.join(', ')}: the 16:40 upload ranked from other results. Export again from the saved list, upload and activate by hand, nothing activated`;
+}

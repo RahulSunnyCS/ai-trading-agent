@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { copyOf, deployList, placements, staleExport } from './deploy-quantity.js';
+import {
+  copyOf,
+  deployList,
+  placements,
+  savedListMismatch,
+  staleExport,
+} from './deploy-quantity.js';
 
 // 2026-11-06's real split export (NIFTY 1 DTE, SENSEX 4 DTE), settings v13
 const strategies = [
@@ -107,5 +113,27 @@ describe('staleExport', () => {
     assert.equal(staleExport(13, 13), null);
     assert.match(staleExport(12, 13) ?? '', /under settings v12.*now v13.*nothing activated/);
     assert.match(staleExport(undefined, 13) ?? '', /no settings version/);
+  });
+});
+
+describe('savedListMismatch', () => {
+  const ex = (...v: string[]) => v.map((variant) => ({ variant, addon: false }));
+  it('accepts an export equal to the saved list, in any order', () => {
+    assert.equal(savedListMismatch('core', ex('b', 'a'), { core: ['a', 'b'] }), null);
+  });
+  it('refuses the 2026-12-03 export against its saved list', () => {
+    const r = savedListMismatch('core', ex('S_ditm1_1117', 'S_p320_0917', 'S_p250_0917'), {
+      core: ['S_ditm1_1217', 'S_p320_0932', 'S_wide_0932'],
+    });
+    assert.match(r ?? '', /saved list is S_ditm1_1217, S_p320_0932, S_wide_0932/);
+  });
+  it('holds nothing to a list that was not saved', () => {
+    assert.equal(savedListMismatch('t1', ex('a'), null), null);
+  });
+  it('ignores the add-on copies', () => {
+    assert.equal(
+      savedListMismatch('t1', [{ variant: 'a' }, { variant: 'x', addon: true }], { core: ['a'] }),
+      null,
+    );
   });
 });
