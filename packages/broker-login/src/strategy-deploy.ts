@@ -34,7 +34,7 @@ import {
   repeating,
   secondsUntil,
 } from './deploy-plan.js';
-import { deployList, placements, staleExport } from './deploy-quantity.js';
+import { deployList, placements, savedListMismatch, staleExport } from './deploy-quantity.js';
 import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
 import { openLive } from './live-ready.js';
 import { hhmm, setupSheet } from './live-sheet.js';
@@ -335,6 +335,23 @@ async function exportDirs(
   return out;
 }
 
+/** The list the evening message saved for `day` and `book` (core -> adaptive), or null. */
+async function readSavedList(day: string, book: string): Promise<{ core?: unknown } | null> {
+  const root = process.env.TRADING_DATA_ROOT?.trim();
+  if (!root) return null;
+  try {
+    const doc = JSON.parse(
+      await readFile(
+        join(root, 'rotation', 'result-notifications', `${day}.tentative.json`),
+        'utf8',
+      ),
+    ) as Record<string, { core?: unknown }>;
+    return doc[book === 'core' ? 'adaptive' : book] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** One export folder: set up, check, activate or deploy its picks (one AlgoTest login each). */
 async function runDir(dir: string, values: Values, automation: Automation | null): Promise<number> {
   const manifest = JSON.parse(
@@ -428,7 +445,12 @@ async function runDir(dir: string, values: Values, automation: Automation | null
       ? staleExport(manifest.settings_version, automation.version)
       : null;
   const place = placements(manifest, morning.kept, brokers);
-  const refusal = stale ?? (deploying ? place.problem : null);
+  const savedList =
+    deploying && values.morning ? await readSavedList(manifest.day, manifest.book) : null;
+  const mismatch = savedList
+    ? savedListMismatch(manifest.book, manifest.strategies, savedList)
+    : null;
+  const refusal = stale ?? mismatch ?? (deploying ? place.problem : null);
   if (refusal) {
     const text = `⚠️ AlgoTest ${manifest.book.toUpperCase()} for ${manifest.day}: ${refusal}`;
     console.error(text);
