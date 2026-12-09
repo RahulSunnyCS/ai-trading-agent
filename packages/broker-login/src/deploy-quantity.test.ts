@@ -130,6 +130,12 @@ describe('savedListMismatch', () => {
   it('holds nothing to a list that was not saved', () => {
     assert.equal(savedListMismatch('t1', ex('a'), null), null);
   });
+  it('counts a variant exported at several lot counts once (the BL-209 split)', () => {
+    assert.equal(
+      savedListMismatch('t1', ex('a', 'a', 'b', 'b', 'c'), { core: ['a', 'b', 'c'] }),
+      null,
+    );
+  });
   it('ignores the add-on copies', () => {
     assert.equal(
       savedListMismatch('t1', [{ variant: 'a' }, { variant: 'x', addon: true }], { core: ['a'] }),

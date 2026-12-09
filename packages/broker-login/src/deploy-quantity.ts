@@ -132,7 +132,10 @@ export function savedListMismatch(
   saved: { core?: unknown; buy?: unknown } | null | undefined,
 ): string | null {
   if (!saved || !Array.isArray(saved.core)) return null;
-  const names = (xs: unknown): string[] => (Array.isArray(xs) ? xs.map(String) : []).sort();
+  // One variant can be exported at several lot counts (the BL-209 split writes `X` and `X · ×2`
+  // for the same pick), so compare the distinct variants, not the copies.
+  const names = (xs: unknown): string[] =>
+    [...new Set(Array.isArray(xs) ? xs.map(String) : [])].sort();
   const core = names(exported.filter((s) => !s.addon).map((s) => s.variant));
   const want = names(saved.core);
   const same = core.length === want.length && core.every((v, i) => v === want[i]);
