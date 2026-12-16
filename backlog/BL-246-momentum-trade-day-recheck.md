@@ -35,7 +35,7 @@ Changing the live orders, the Thursday tentative message or the dashboard.
 ## Plan
 
 ### Phase 0 — Pre-register
-The full rule: [`bl246_criteria.json`](../packages/momentum-backtesting/search_spaces/bl246_criteria.json).
+The full rule: `bl246_criteria.json` (on branch `research/bl246-trade-day-recheck`).
 
 - **Hypothesis:** cancelling stale buys and sells on Thursday's data raises return or cuts the
   drawdown of the headline.
@@ -62,7 +62,7 @@ Build the re-check into Friday's orders. Needs the owner's yes.
 ## Result (2026-11-27): killed
 
 The Thursday re-check (arm T) passes neither branch of the registered rule. The headline stays as
-it is. Numbers: [`bl246_result.json`](../packages/momentum-backtesting/search_spaces/bl246_result.json),
+it is. Numbers: `bl246_result.json` (on branch `research/bl246-trade-day-recheck`),
 2017-01 to 2026-11-20, Rs 2 lakh, itemised costs.
 
 All-Fridays book (judged), full period:
