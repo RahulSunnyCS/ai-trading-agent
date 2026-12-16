@@ -118,3 +118,17 @@ def test_an_export_older_than_a_layout_change_is_exported_again(world, monkeypat
 
 def root_manifest(root, today, book):
     return root / "rotation" / "algotest" / today.isoformat() / book / "manifest.json"
+
+
+def test_an_export_that_differs_from_the_saved_list_is_exported_again(world):
+    """2026-12-16: the export held other picks than the message sent and was activated."""
+    root, today, exported = world
+    assert run("--preview").exit_code == 0
+    folder = root / "rotation" / "result-notifications"
+    folder.mkdir(parents=True)
+    saved = {"day": today.isoformat(), "core": ["N_dir_1117"], "buy": []}
+    (folder / f"{today.isoformat()}.tentative.json").write_text(json.dumps({"t1": saved}))
+    exported.clear()
+    result = run("--preview", "--only-missing")
+    assert result.exit_code == 0, result.output
+    assert exported == ["t1"]
