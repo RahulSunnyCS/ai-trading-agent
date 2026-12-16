@@ -1,6 +1,7 @@
 # Widesl (short wide strangle)
 
 **Last updated:** 2026-10-28
+**Last updated:** 2026-10-15
 
 ## Definition
 
@@ -69,6 +70,7 @@ rules. Figures from the tail-gated second selection and the Buy 60 % day-stop cu
 | [India VIX](vix.md) | Tested | Weak at VIX 18+ in one year; VIX-based rules and intraday VIX states failed |
 | [Weekday](weekday.md) | Descriptive | Same split as days to expiry within one expiry regime |
 | [MCX commodity options (evening)](mcx-commodities.md) | Tested | No pass on any of the four minis; gold's fit-year winners failed the test year (BL-218) |
+| [NIFTY OTM1 candidates](nifty-otm1-candidates.md) | Descriptive | Two loose-stop settings kept as leads (A for expiry days, B otherwise); none passed the registered rule |
 
 ## Across strategies
 

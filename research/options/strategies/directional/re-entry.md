@@ -1,6 +1,6 @@
 # Directional: re-entry
 
-**Status:** Descriptive · **Last updated:** 2026-10-29
+**Status:** Descriptive · **Last updated:** 2026-11-02
 
 ## What it is
 
@@ -19,6 +19,7 @@ fixed base and every rotation Dir file.
 |---|---|---|---|---|
 | BL-096 secondary | none, COST ×1, COST ×2, ASAP ×1, ASAP ×2; cut-off none / 11:00 / 12:00 / 13:00 (not crossed with everything) | 4,400 rows on four primary settings; holdout 2025-10-09 → 2026-10-09, before and **after charges** | Descriptive; exploratory (shortlist chosen after viewing the holdout) | [BL-096][bl096] |
 | BL-218 (MCX minis) | none / cost×1 | CRUDEOILM, NATGASMINI, GOLDM, SILVERM; fit Nov 2024–Oct 2025, test Nov 2025–Oct 2026; **after charges, 1% slippage** | Only GOLDM expiry week passed (cost×1) | [MCX page](mcx-commodities.md) |
+| BL-195 | COST ×1 on a single leg sold after the other side's first stop, against the T1 setting's COST ×2 on both legs | S_ditm1-t1s44_0932, 502 days, 1 lot | Not separable: tested only as part of BL-195's rule, which was killed | [BL-195][bl195] |
 
 Mean of the 100 bases, holdout, before charges: 25% / ₹4,000 with COST ×2 ₹83,541 (₹348 a day, drawdown
 −₹17,242, Ulcer ₹5,384) against COST ×1 ₹81,783 (₹341 a day, −₹18,650, ₹5,967) ([BL-096][bl096]).
@@ -49,3 +50,4 @@ Mean of the 100 bases, holdout, before charges: 25% / ₹4,000 with COST ×2 ₹
 
 [bl096]: ../../../../backlog/BL-096-directional-parameter-sweep.md
 [bl099]: ../../../../backlog/BL-099-combined-final-qualified-list-post-charge.md
+[bl195]: ../../../../backlog/BL-195-ditm1-one-leg-after-first-sl.md

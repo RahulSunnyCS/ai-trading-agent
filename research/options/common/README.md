@@ -1,6 +1,7 @@
 # Options: shared findings
 
 **Last updated:** 2026-11-12
+**Last updated:** 2026-11-03
 
 These pages hold findings that belong to no single strategy: they concern the basket, the money, the
 ranking that picks strategies each day, or the market state that might time them. A strategy's
@@ -8,6 +9,7 @@ variable page links here instead of repeating them.
 
 | Page | Status | One-line takeaway |
 |---|---|---|
+| [One book on two brokers](two-broker-split.md) | Tested | Clubbing T1's lots (1 pick on both brokers, 2 lots of each other pick on one) beats mirrored copies by about ₹226 a day after brokerage; a ₹9k stop per broker costs nothing |
 | [Portfolio stop](portfolio-stop.md) | Tested | A daily stop on the whole book trims the worst day; its effect on total and drawdown changes sign from mix to mix; no level passes |
 | [Paper vs live](paper-vs-live.md) | Tested | Paper checks the overall stop at the candle close, live on tick: paper overstates live by about ₹40–55 a day a book (3–4%), interval includes zero |
 | [Charges](charges.md) | Descriptive | Charges take 19–37% of gross in the rotations; at ₹20 an order Buy turns negative, Dir and Widesl survive thinly |
