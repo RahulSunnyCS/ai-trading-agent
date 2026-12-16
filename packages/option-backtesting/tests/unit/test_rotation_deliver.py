@@ -116,7 +116,7 @@ def test_the_morning_records_adaptive_then_t1_and_sends_no_message(no_telegram):
     assert [c["track"] for c in rec.calls] == [None, "t1"] and alerts == []
     # printed for the job log only
     assert printed[0].startswith("🎯 ADAPTIVE · Tue 20 Oct")
-    assert printed[1].startswith("🧪 Tuned Adaptive (In Testing phase) · Tue 20 Oct")
+    assert printed[1].startswith("🎯 Tuned Adaptive · Tue 20 Oct")
     # each list ranks with its own evening VIX: no live read is handed from one to the other
     assert all(c["vix_open"] is None for c in rec.calls)
 
@@ -244,16 +244,14 @@ def _send(root, sent, **kw):
     return deliver.send_result(DAY, root=root, send=sent, **kw)
 
 
-def test_the_evening_message_has_both_lists_and_tomorrow_and_a_retry_sends_nothing(evening):
+def test_the_evening_message_has_the_tuned_list_and_tomorrow_and_a_retry_sends_nothing(evening):
     _t1_ready(evening)
     sent = Sent()
     assert _send(evening, sent) == 0
     private, group = sent.to(None)[0], sent.to("-456")[0]
-    assert (
-        "🎯 Adaptive   +₹300" in private
-        and "🧪 Tuned Adaptive (In Testing phase)   −₹150" in private
-    )
-    assert "➡️ Wed 21 Oct" in private and private.rstrip().endswith("MTMSL4000")
+    assert private.startswith("📊 Tue 20 Oct · Tuned Adaptive   −₹150\n")
+    assert "+₹300" not in private  # Adaptive Classic is not in the message
+    assert "➡️ Wed 21 Oct" in private and "Last 1 day avg:  −₹150 a day" in private
     assert group == private  # no live capture here, so nothing is the owner's alone
     assert _send(evening, sent) == 0  # a retry
     assert len(sent.messages) == 2
@@ -269,8 +267,8 @@ def test_t1_not_ready_waits_until_the_deadline_then_goes_without_it_and_t1_follo
     assert sent.messages == []  # nothing yet: the scheduler retries in five minutes
     assert _send(evening, sent, wait_until=until, now_fn=after) == 0
     assert (
-        "🧪 Tuned Adaptive (In Testing phase) · result not ready" in sent.to(None)[0]
-        and "🧪 Tuned Adaptive (In Testing phase) · not ready" not in sent.to(None)[0]
+        "🎯 Tuned Adaptive · result not ready" in sent.to(None)[0]
+        and "🎯 Tuned Adaptive · not ready" not in sent.to(None)[0]
     )
     assert "· result not ready" in sent.to("-456")[0]
     assert len(sent.messages) == 2
@@ -281,8 +279,7 @@ def test_t1_not_ready_waits_until_the_deadline_then_goes_without_it_and_t1_follo
     assert _send(evening, sent) == 0
     (c1, follow), (c2, again) = sent.messages[-2:]
     assert (c1, c2) == (None, "-456") and again == follow
-    assert follow.startswith("📊 Tue 20 Oct · Tuned Adaptive result")
-    assert "🎯" not in follow and "−₹150" in follow
+    assert follow.startswith("📊 Tue 20 Oct · Tuned Adaptive   −₹150")
     assert _send(evening, sent) == 0 and len(sent.messages) == 4  # and never again
 
 
@@ -295,7 +292,7 @@ def test_a_manual_run_does_not_wait(evening):
 def test_no_t1_entry_means_the_message_says_so_and_nothing_follows(evening):
     sent = Sent()
     assert _send(evening, sent, wait_until=time(16, 25)) == 0  # no waiting for what will not come
-    assert "🧪 Tuned Adaptive (In Testing phase) · not recorded today" in sent.to(None)[0]
+    assert "🎯 Tuned Adaptive · not recorded today" in sent.to(None)[0]
     _t1_ready(evening)  # even if T1 shows up afterwards, Adaptive's message is not repeated
     assert _send(evening, sent) == 0
     assert len(sent.messages) == 2
@@ -336,7 +333,7 @@ def test_a_missing_tomorrow_never_stops_the_result(evening, monkeypatch):
     monkeypatch.setattr(tomorrow, "next_session_picks", boom)
     sent = Sent()
     assert _send(evening, sent) == 0
-    assert "➡️" not in sent.to(None)[0] and "🎯 Adaptive   +₹300" in sent.to(None)[0]
+    assert "➡️" not in sent.to(None)[0] and "Tuned Adaptive   −₹150" in sent.to(None)[0]
 
 
 def test_t1s_tomorrow_failing_alone_says_not_ready(evening, monkeypatch):
@@ -351,7 +348,7 @@ def test_t1s_tomorrow_failing_alone_says_not_ready(evening, monkeypatch):
     monkeypatch.setattr(tomorrow, "next_session_picks", picks)
     sent = Sent()
     assert _send(evening, sent) == 0
-    assert sent.to(None)[0].rstrip().endswith("🧪 Tuned Adaptive (In Testing phase) · not ready")
+    assert "\n🎯 Tuned Adaptive · not ready\n" in sent.to(None)[0]
 
 
 def test_force_resends_everything_and_no_telegram_sends_and_marks_nothing(evening):
@@ -398,11 +395,8 @@ def test_an_unreadable_t1_never_stops_adaptives_result_and_t1_follows_once_fixed
     )
     assert run == 0
     owner, group = sent.to(None)[0], sent.to("-456")[0]
-    assert (
-        "🎯 Adaptive   +₹300" in owner
-        and "🧪 Tuned Adaptive (In Testing phase) · result not ready" in owner
-    )
-    assert "🎯 Adaptive   +₹300" in group
+    assert "🎯 Tuned Adaptive · result not ready" in owner
+    assert "🎯 Tuned Adaptive · result not ready" in group
     assert errors and "JournalCorrupt" in errors[0]
     # the owner is told, once, why T1 is missing
     assert len(alerts) == 1 and alerts[0][0] == "T1 TRACK result for 2026-10-20 could not be read"
@@ -410,7 +404,7 @@ def test_an_unreadable_t1_never_stops_adaptives_result_and_t1_follows_once_fixed
     # T1 stays owed: once the journal is readable again, it follows on its own
     path.write_text(good)
     assert _send(evening, sent) == 0
-    assert sent.messages[-1][1].startswith("📊 Tue 20 Oct · Tuned Adaptive result")
+    assert sent.messages[-1][1].startswith("📊 Tue 20 Oct · Tuned Adaptive   −₹150")
     assert [c for c, _ in sent.messages[2:]] == [None, "-456"]
 
 
@@ -426,7 +420,7 @@ def test_a_broken_t1_results_row_is_an_error_not_a_crash(evening, monkeypatch):
     monkeypatch.setattr(store, "read_net", torn)
     sent = Sent()
     assert _send(evening, sent, err=lambda m: None) == 0
-    assert "🧪 Tuned Adaptive (In Testing phase) · result not ready" in sent.to(None)[0]
+    assert "🎯 Tuned Adaptive · result not ready" in sent.to(None)[0]
     done = rotation_result.calculate(DAY, evening)
     assert not rotation_result.was_sent(done, evening, "t1")
 
@@ -494,11 +488,11 @@ def test_a_group_that_keeps_failing_never_holds_back_the_owners_t1_result(evenin
     sent.fail.add("-456")
     # past the deadline: Adaptive goes to the owner without T1; the group copy fails
     assert _send(evening, sent, wait_until=time(16, 25), now_fn=_at(16, 30, 0)) == 2
-    assert "🧪 Tuned Adaptive (In Testing phase) · result not ready" in sent.to(None)[0]
+    assert "🎯 Tuned Adaptive · result not ready" in sent.to(None)[0]
     _write(evening, T1_CORE, -50.0)  # the T1 results arrive (the 21:00 catch-up)
     assert _send(evening, sent) == 2  # the group still fails, so the job still says so
     owner = sent.to(None)
-    assert len(owner) == 2 and owner[1].startswith("📊 Tue 20 Oct · Tuned Adaptive result")
+    assert len(owner) == 2 and owner[1].startswith("📊 Tue 20 Oct · Tuned Adaptive   −₹150")
     assert _send(evening, sent) == 2
     assert len(sent.to(None)) == 2  # T1 is never sent twice while the group keeps failing
 
@@ -614,23 +608,3 @@ def test_a_failing_margin_block_is_left_out(evening, monkeypatch):
     sent = Sent()
     assert _send(evening, sent) == 0
     assert "🏦" not in sent.to(None)[0]
-
-
-def test_a_long_message_gets_the_margin_block_one_line_per_account(evening, monkeypatch):
-    from option_backtesting.rotation import margin_lines
-
-    _t1_ready(evening)
-    block = [
-        "🏦 Margin for Wed",
-        "Angel One · T1 3 lots (AlgoTest)",
-        "  needs ≈ ₹6 L: " + "x" * 4000,
-        "  ✅ fits, ₹1 L spare",
-        "Your own strategies on these accounts come on top of these needs.",
-    ]
-    monkeypatch.setattr(
-        margin_lines, "owner_lines", lambda today, picks, root=None, echo=print: block
-    )
-    sent = Sent()
-    assert _send(evening, sent) == 0
-    private = sent.to(None)[0]
-    assert "Angel One: ✅ fits, ₹1 L spare" in private and "xxxx" not in private

@@ -211,7 +211,6 @@ def _evening(root, monkeypatch, err=None):
     nxt = tomorrow.NextPicks(date(2026, 11, 4), "Wed", CORE, [], None, None)
     monkeypatch.setattr(tomorrow, "next_session_picks", lambda today, root=None, track=None: nxt)
     monkeypatch.setattr(deliver, "message_boost", lambda *_: {"adaptive": False, "t1": False})
-    monkeypatch.setattr(month, "real", lambda day, root=None: None)
     sent = []
 
     def send(text, severity="info", chat_id=None):
@@ -236,9 +235,8 @@ def test_the_message_says_and_shows_the_slippage(tmp_path, monkeypatch, sims):
     code, sent = _evening(root, monkeypatch)
     assert code == 0
     for text in sent.values():
-        assert "1 lot per strategy, after costs and 0.5% slippage" in text
-        assert "🎯 Adaptive   +₹324\n" in text
-        assert "📅 November so far · paper, 1 lot per strategy, 0.5% slippage" in text
+        assert "1 lot each, after costs and 0.5% slippage" in text
+        assert "November so far:" in text
 
 
 def test_a_day_that_cannot_be_slipped_goes_out_without_it(tmp_path, monkeypatch):
@@ -252,9 +250,8 @@ def test_a_day_that_cannot_be_slipped_goes_out_without_it(tmp_path, monkeypatch)
     errors = []
     code, sent = _evening(root, monkeypatch, err=errors.append)
     assert code == 0
-    assert "1 lot per strategy, after costs\n" in sent[None]
-    assert "🎯 Adaptive   +₹400" in sent[None]
-    assert "so far" not in sent[None]  # the month is left out, never mixed
+    assert "Tuned Adaptive · not recorded" in sent[None]
+    assert "so far" not in sent[None]
     assert any("slippage not applied" in e for e in errors)
 
 
