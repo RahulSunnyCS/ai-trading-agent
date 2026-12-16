@@ -270,19 +270,24 @@ def _paper_lines(
     day: date, t1, boost: dict[str, bool], capital, root: Path | None, echo: Echo
 ) -> list[str]:
     """Tuned Adaptive's paper month and last 10 / 30 day averages, only when its day is in; a
-    failure leaves them out, never the result."""
+    figure that fails is left out on its own, never the others or the result."""
     if t1 is None:
         return []
-    try:
-        figures = (
-            month.paper(day, root, "t1", boost.get("t1", False), today=t1),
-            month.recent(day, 10, root, "t1", today=t1),
-            month.recent(day, 30, root, "t1", today=t1),
-        )
-        return messages.month_lines(day, *figures, (capital or {}).get("t1"))
-    except Exception as error:  # noqa: BLE001
-        echo(f"paper month and averages skipped: {type(error).__name__}: {error}")
-        return []
+
+    def figure(name: str, make):
+        try:
+            return make()
+        except Exception as error:  # noqa: BLE001
+            echo(f"{name} skipped: {type(error).__name__}: {error}")
+            return None
+
+    boosted = boost.get("t1", False)
+    figures = (
+        figure("month so far", lambda: month.paper(day, root, "t1", boosted, today=t1)),
+        figure("10-day average", lambda: month.recent(day, 10, root, "t1", today=t1)),
+        figure("30-day average", lambda: month.recent(day, 30, root, "t1", today=t1)),
+    )
+    return messages.month_lines(day, *figures, (capital or {}).get("t1"))
 
 
 def _t1_standing(day: date, t1, root: Path | None, echo: Echo):
@@ -434,7 +439,7 @@ def _send_result_locked(
     group_t1_owed = bool(group_id) and done("group-t1-owed") and not done("group-t1")
     if owner_needed or group_needed:
         next_adaptive = _tomorrow_adaptive(day, root, echo) if with_tomorrow else None
-        next_t1 = _tomorrow_t1(day, root, echo) if next_adaptive is not None else None
+        next_t1 = _tomorrow_t1(day, root, echo) if with_tomorrow else None
         if kind == "ready":
             t1_part = t1
         elif kind == "none":

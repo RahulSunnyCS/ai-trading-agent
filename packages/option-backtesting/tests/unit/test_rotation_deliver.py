@@ -336,6 +336,23 @@ def test_a_missing_tomorrow_never_stops_the_result(evening, monkeypatch):
     assert "➡️" not in sent.to(None)[0] and "Tuned Adaptive   −₹150" in sent.to(None)[0]
 
 
+def test_classics_tomorrow_failing_still_lists_and_saves_tuned(evening, monkeypatch):
+    _t1_ready(evening)
+    real = tomorrow.next_session_picks
+
+    def picks(today, root=None, track=None):
+        if not track:
+            raise RuntimeError("no history")
+        return real(today, root, track)
+
+    monkeypatch.setattr(tomorrow, "next_session_picks", picks)
+    sent = Sent()
+    assert _send(evening, sent) == 0
+    assert "➡️ Wed 21 Oct" in sent.to(None)[0]
+    saved = rotation_result.read_tentative("2026-10-21", evening)
+    assert "t1" in saved and "adaptive" not in saved
+
+
 def test_t1s_tomorrow_failing_alone_says_not_ready(evening, monkeypatch):
     _t1_ready(evening)
     real = tomorrow.next_session_picks
