@@ -140,7 +140,9 @@ def test_a_failure_leaves_the_figures_out_never_the_message(tmp_path, monkeypatc
     monkeypatch.setattr(month, "paper", broken)
     code, sent = _evening(root, monkeypatch, date(2026, 11, 2))
     assert code == 0
-    assert "Tuned Adaptive   +₹900" in sent[None] and "Paper profit" not in sent[None]
+    assert "Tuned Adaptive   +₹900" in sent[None]
+    # only the figure that failed is left out
+    assert "so far" not in sent[None] and "Last 1 day avg" in sent[None]
 
 
 def test_october_has_no_month_line(tmp_path, monkeypatch):
