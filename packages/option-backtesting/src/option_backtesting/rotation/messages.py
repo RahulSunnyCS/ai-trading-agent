@@ -3,16 +3,18 @@ results and expected picks to a string. Nothing here reads or writes the store, 
 a hash, so the picks, the journal and the scoring are exactly what they were; only the wording
 changes.
 
-Evening (16:00): the day's result for both lists, then tomorrow's strategies in full: the list
-that session trades (since 2026-11-09 there is no 09:16 message; `render_entry` is the text the
-morning record prints, never sent). The owner and the friends' group get the same text, except the
-owner's live-vs-paper lines. Strategy names come from `labels.label`, so
+Evening (16:00): Tuned Adaptive only (owner, 2026-12-16): the day's result, tomorrow's strategies
+in full (the list that session trades; since 2026-11-09 there is no 09:16 message, and
+`render_entry` is the text the morning record prints, never sent) and the paper figures over time.
+The owner and the friends' group get the same text, except the owner's live-vs-paper and margin
+lines. Strategy names come from `labels.label`, so
 every line says what the strategy does (`N_widesl_OTM1` and its stop loss, trail, re-entry and
 overall stop) instead of an id.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import date
 
@@ -23,8 +25,9 @@ ADAPTIVE_KEY = "C"
 NUMBERS = ("1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣")
 SEPARATOR = "━━━━━━━━━━━━━━━"
 #: what the messages call the T1 track (owner, 2026-10-28); alerts and logs still say T1
-T1_NAME = "Tuned Adaptive (In Testing phase)"
-T1_HEAD = f"🧪 {T1_NAME}"
+T1_NAME = "Tuned Adaptive"
+T1_HEAD = f"🎯 {T1_NAME}"
+PRIVATE_HEAD = "🔒 Only for you"
 T1_NOT_RECORDED = f"{T1_HEAD} · not recorded today"
 #: the evening message's T1 notes
 T1_RESULT_NOT_READY = f"{T1_HEAD} · result not ready"
@@ -209,7 +212,7 @@ def render_entry(
     boost: dict[str, bool] | None = None,
 ) -> str:
     """One journal entry as a message of its own: Adaptive's layout for the live entry, the T1
-    layout (labelled testing phase) for a track entry. `boost` ({'adaptive', 't1'}: whether that
+    layout for a track entry. `boost` ({'adaptive', 't1'}: whether that
     list's accounts trade the Dir ×2 rule, BL-183) adds its lots line."""
     own = (options or {}).get(ADAPTIVE_KEY)
     boost = boost or {}
@@ -225,39 +228,97 @@ def render_entry(
 # -- evening ------------------------------------------------------------------------------------
 
 
+def _mark(value: float) -> str:
+    rounded = round(value)
+    return "🟢" if rounded > 0 else "🔴" if rounded < 0 else "⚪"
+
+
 def _result_rows(strategies: Sequence[tuple[str, float]]) -> list[str]:
+    """One strategy a line. No column padding: Telegram's font is not fixed width."""
     rows = sorted(
         strategies, key=lambda s: (labels.buy_strategy(s[0]), labels.slot(s[0]) or "99:99", s[0])
     )
-    heads = [labels.label(name).head for name, _ in rows]
-    amounts = [rupees(value) for _, value in rows]
-    head_w = max((len(h) for h in heads), default=0)
-    amount_w = max((len(a) for a in amounts), default=0)
     out = []
-    for (name, _), head, amount in zip(rows, heads, amounts, strict=True):
-        lead = "➕" if labels.buy_strategy(name) else "  "
-        out.append(f"{lead} {_at(name, head.ljust(head_w))}  {amount.rjust(amount_w)}")
+    for name, value in rows:
+        lead = "➕ " if labels.buy_strategy(name) else ""
+        out.append(f"{_mark(value)} {lead}{_at(name, labels.label(name).head)}   {rupees(value)}")
     return out
 
 
+def _setting(token: str) -> str:
+    """One `labels` setting in words: `REnone` -> `No re-entry`, `MTMSL2500` -> `MTM stop ₹2,500`.
+    A token with no wording here is shown as it is."""
+    fixed = {"TSLnone": "No trail", "REnone": "No re-entry", "MTMSLnone": "No MTM stop"}
+    if token in fixed:
+        return fixed[token]
+    if reentry := re.fullmatch(r"RE(COST|ASAP)(\d+)", token):
+        mode, count = reentry.groups()
+        how = "at cost" if mode == "COST" else "at once"
+        return f"{count} re-{'entry' if count == '1' else 'entries'} {how}"
+    if overall := re.fullmatch(r"MTM(SL|TP)([\d.]+)", token):
+        what = "stop" if overall[1] == "SL" else "target"
+        return f"MTM {what} ₹{float(overall[2]):,.0f}"
+    if leg := re.fullmatch(r"(SL|TSL|TP)(\d.*)", token):
+        return f"{leg[1]} {leg[2]}"
+    return token
+
+
+def setting_lines(params: str) -> list[str]:
+    """A strategy's settings on two lines: the per-leg stop and trail, then the rest."""
+    if not params:
+        return []
+    tokens = params.split(" · ")
+    legs = [_setting(t) for t in tokens if t.startswith(("SL", "TSL"))]
+    rest = [_setting(t) for t in tokens if not t.startswith(("SL", "TSL"))]
+    return [" · ".join(part) for part in (legs, rest) if part]
+
+
+def _next_lines(picks, boost: bool = False) -> list[str]:
+    """Tomorrow's strategies by entry time, each with its settings; the Buy add-on and the
+    optional next-best line when there are any."""
+    lines: list[str] = []
+    lots: dict[str, int] = {}
+    if boost:
+        line, lots = lots_line(picks.core, getattr(picks, "dte", None))
+        lines.append(line)
+    for i, name in enumerate(_by_time(picks.core)):
+        lab = labels.label(name)
+        n = lots.get(name, 1)
+        size = f" · {n} lots" if n > 1 else ""
+        number = NUMBERS[i] if i < len(NUMBERS) else "▪️"
+        when = labels.slot(name)
+        head = f"{when} · {lab.head}" if when else lab.head
+        lines += ["", f"{number} {head}{size}", *setting_lines(lab.params)]
+    if picks.buy:
+        lines += ["", "➕ Buy"]
+        for name in _by_time(picks.buy):
+            lab = labels.label(name)
+            lines += [_at(name, lab.head), *setting_lines(lab.params)]
+            note = labels.breakout_note(name)
+            if note:
+                lines.append(f"⏳ {note}")
+    extra = optional_line(picks.options)
+    if extra:
+        lines += ["", extra]
+    return lines
+
+
 def result_block(
-    emoji: str,
     name: str,
     gain: float,
     strategies: Sequence[tuple[str, float]],
     traded: tuple[int, float] | None = None,
+    day: str = "",
+    slippage: float | None = None,
 ) -> list[str]:
-    """A list's paper result at 1 lot a strategy; `traded` (BL-183: (lots, rupees) on a day the
-    list's accounts traded the Dir at 2 lots) adds what those lots made."""
-    out = [f"{emoji} {name.ljust(8)}   {rupees(gain)}", *_result_rows(strategies)]
+    """The paper result at 1 lot a strategy, its total in the heading; `traded` (BL-183: (lots,
+    rupees) on a day the accounts traded the Dir at 2 lots) adds what those lots made."""
+    out = [f"📊 {day} · {name}   {rupees(gain)}", "", *_result_rows(strategies)]
+    basis = "1 lot each, after costs"
+    out.append(basis + (f" and {slippage:g}% slippage" if slippage else ""))
     if traded is not None:
-        out.append(f"   As traded (Dir ×2, {traded[0]} lots): {rupees(traded[1])}")
+        out.append(f"As traded (Dir ×2, {traded[0]} lots): {rupees(traded[1])}")
     return out
-
-
-def _won(m) -> str:
-    days = f"{m.days} day{'s' if m.days != 1 else ''}"
-    return f"won {m.won} of {days} ({round(100 * m.won / m.days)}%)"
 
 
 def lakhs(value: float) -> str:
@@ -265,24 +326,13 @@ def lakhs(value: float) -> str:
     return f"₹{value / 100_000:.2f}".rstrip("0").rstrip(".") + " L"
 
 
-def _of_capital(value: float, capital: float | None) -> str:
-    """` (+2.7% of ₹8.5 L)`: `value` as a share of `capital`, one decimal; '' with no capital."""
+def _share(value: float, capital: float | None) -> str:
+    """` (+2.7%)`: `value` as a share of `capital`, one decimal; '' with no capital."""
     if not capital:
         return ""
     share = round(100 * value / capital, 1)
     sign = "+" if share > 0 else MINUS if share < 0 else ""
-    return f" ({sign}{abs(share):.1f}% of {lakhs(capital)})"
-
-
-def _month_rows(head: str, m, capital: float | None = None) -> list[str]:
-    rows = [f"{head}   {rupees(m.net)}{_of_capital(m.net, capital)} · {_won(m)}"]
-    if m.as_traded is not None:
-        rows.append(f"   As traded (Dir ×2): {rupees(m.as_traded)}")
-    return rows
-
-
-def _slip(pct: float | None) -> str:
-    return f" and {pct:g}% slippage" if pct else ""
+    return f" ({sign}{abs(share):.1f}%)"
 
 
 def _ladder_line(steps) -> str:
@@ -295,23 +345,26 @@ def _ladder_line(steps) -> str:
 
 
 def standing_lines(s, detail: bool = False) -> list[str]:
-    """T1's drawdown now against its own past (`standing.Standing`; owner, 2026-11-04): two lines in
-    the 16:00 message, how deep it is from which high and what share of the last two years' days
-    were as bad or worse. `detail` (`obt rotation standing`) adds the share under water, the
-    deepest, the 25 / 10 / 5 % ladder and the basis."""
+    """Tuned Adaptive's drawdown now against its own past (`standing.Standing`; owner,
+    2026-11-04): two lines in the evening message, how far below which high and what share of the
+    last two years' days were as bad or worse. `detail` (`obt rotation standing`) adds the share
+    under water, the deepest, the 25 / 10 / 5 % ladder and the basis."""
     if s is None:
         return []
-    since = f"since {s.first_day.day} {s.first_day.strftime('%b %Y')}"
+    since = ""
     if not s.window_full:
-        since += ", all the data there is"
+        first = f"{s.first_day.day} {s.first_day.strftime('%b %Y')}"
+        since = f" (since {first}, all the data there is)"
     if s.drawdown < 0.5:
-        lines = [f"📈 Tuned Adaptive at a new high today ({since})"]
+        lines = [f"📈 At a new high today{since}"]
     else:
-        high = f"its high on {day_text(s.high_day)}" if s.high_day else "the start"
+        high = (
+            f"the {s.high_day.day} {s.high_day.strftime('%b')} high" if s.high_day else "the start"
+        )
         share = round(100 * s.at_least / s.days)
         lines = [
-            f"📉 Tuned Adaptive drawdown {rupees(-s.drawdown)} from {high}",
-            f"   In the last 2 years, {share}% of days were as bad or worse ({since})",
+            f"📉 ₹{round(s.drawdown):,} below {high}",
+            f"{share}% of days in the last 2 years were as bad or worse{since}",
         ]
     if not detail:
         return lines
@@ -333,100 +386,66 @@ def standing_lines(s, detail: bool = False) -> list[str]:
 
 
 def month_lines(
-    day: date | str, adaptive=None, t1=None, real=None, capital: dict | None = None
+    day: date | str, month=None, last10=None, last30=None, capital: float | None = None
 ) -> list[str]:
-    """The month so far (`month.Month`s; any may be None and is then left out): each list's paper
-    net and days won, a Dir ×2 list's as-traded net, and the account's real profit (`real`, the
-    owner's copy only). `capital` ({'adaptive', 't1', 'total'}, rupees; owner 2026-10-29) adds
-    each net as a share of its capital: a list's, or every account's for the real one. No lines
-    when there is nothing to show."""
-    capital = capital or {}
+    """Paper profit over time (`month.Month`s; any may be None and is then left out): the month so
+    far, and the average a market day over the last 10 and 30 (owner, 2026-12-16). `capital`
+    (rupees) adds each figure as a share of it. No lines when there is nothing to show."""
+    d = date.fromisoformat(day) if isinstance(day, str) else day
     rows: list[str] = []
-    if adaptive is not None:
-        rows += _month_rows("🎯 Adaptive", adaptive, capital.get("adaptive"))
-    if t1 is not None:
-        rows += _month_rows("🧪 Tuned Adaptive", t1, capital.get("t1"))
-    if real is not None:
-        through = f" to {day_text(real.through)}" if real.through else ""
-        share = _of_capital(real.net, capital.get("total"))
-        rows.append(f"💰 Your account{through}   {rupees(real.net)}{share} · {_won(real)}")
+    if month is not None:
+        rows.append(
+            f"{d.strftime('%B')} so far:  {rupees(month.net)}{_share(month.net, capital)}"
+            f" · won {month.won} of {month.days}"
+        )
+        if month.as_traded is not None:
+            rows.append(f"As traded (Dir ×2): {rupees(month.as_traded)}")
+    for m in (last10, last30):
+        if m is not None:
+            average = m.net / m.days
+            days = f"{m.days} day{'s' if m.days != 1 else ''}"
+            rows.append(
+                f"Last {days} avg:  {rupees(average)} a day{_share(average, capital)}"
+                f" · won {m.won} of {m.days}"
+            )
     if not rows:
         return []
-    d = date.fromisoformat(day) if isinstance(day, str) else day
-    head = f"📅 {d.strftime('%B')} so far"
-    if adaptive is not None or t1 is not None:
-        head += " · paper, 1 lot per strategy"
-        slips = {m.slippage_pct for m in (adaptive, t1) if m is not None}
-        if len(slips) == 1:
-            pct = slips.pop()
-            head += f", {pct:g}% slippage" if pct else ""
-    return [head, *rows]
-
-
-def _next_lines(title: str, picks, boost: bool = False) -> list[str]:
-    lots = None
-    lines = [title]
-    if boost:
-        line, lots = lots_line(picks.core, getattr(picks, "dte", None))
-        lines.append(line)
-    return [*lines, *pick_lines(picks.core, picks.buy, picks.options, lots)]
+    of = f" (% of {lakhs(capital)})" if capital else ""
+    return [f"📅 Paper profit{of}", *rows]
 
 
 def render_result(
     day: date | str,
-    adaptive: tuple[float, Sequence[tuple[str, float]]] | None,
     t1: tuple[float, Sequence[tuple[str, float]]] | str | None,
-    tomorrow_adaptive=None,
     tomorrow_t1=None,
     *,
-    heading: str = "result",
-    live: Sequence[str] | None = None,
-    boost: dict[str, bool] | None = None,
-    traded: dict[str, tuple[int, float] | None] | None = None,
+    boost: bool = False,
+    traded: tuple[int, float] | None = None,
     month: Sequence[str] | None = None,
+    private: Sequence[str] | None = None,
     slippage: float | None = None,
 ) -> str:
-    """The evening message. `adaptive` and `t1` are (total, [(strategy, rupees)]); either may be
-    None to leave that list out (the T1 follow-up has no Adaptive), and
-    `t1` may be a note (`T1_RESULT_NOT_READY`). `tomorrow_adaptive` / `tomorrow_t1` are
-    `tomorrow.NextPicks` (T1's may be a note); with neither there is no tomorrow section. `live` is
-    BL-141's live-vs-paper block (`live_compare.message_lines`), for the owner's copy only.
-    BL-183: `boost` ({'adaptive', 't1'}) adds tomorrow's lots line for a list that trades the Dir
-    ×2 rule; `traded` ({'adaptive', 't1'}: (lots, rupees)) adds a day's as-traded line. `month` is
-    the month so far (`month_lines`), after the day's figures. `slippage` (%) says the figures
-    carry that much slippage on every fill (`slippage.apply`)."""
-    boost, traded = boost or {}, traded or {}
-    lines = [f"📊 {day_text(day)} · {heading}", "1 lot per strategy, after costs" + _slip(slippage)]
-    if adaptive is not None:
-        lines += ["", *result_block("🎯", "Adaptive", *adaptive, traded.get("adaptive"))]
-    if isinstance(t1, str):
-        lines += ["", t1]
-    elif t1 is not None:
-        lines += ["", *result_block("🧪", T1_NAME, *t1, traded.get("t1"))]
-    if live:
-        lines += ["", *live]
+    """The evening message (owner, 2026-12-16: Tuned Adaptive only). `t1` is (total,
+    [(strategy, rupees)]) or a note (`T1_RESULT_NOT_READY`); `tomorrow_t1` is `tomorrow.NextPicks`
+    or a note; `month` is `month_lines` and the drawdown; `private` (live vs paper, margin) is the
+    owner's copy only. `boost` (BL-183) adds tomorrow's lots line, `traded` the day's as-traded
+    line, `slippage` (%) says the figures carry that much on every fill."""
+    if isinstance(t1, str) or t1 is None:
+        sections = [[f"📊 {day_text(day)}", t1 or T1_RESULT_NOT_READY]]
+    else:
+        sections = [result_block(T1_NAME, *t1, traded, day=day_text(day), slippage=slippage)]
+    if isinstance(tomorrow_t1, str):
+        sections.append([tomorrow_t1])
+    elif tomorrow_t1 is not None:
+        head = [f"➡️ {day_text(tomorrow_t1.day)}"]
+        dte = _with_dte("", tomorrow_t1.dte, getattr(tomorrow_t1, "dte_source", None))
+        if dte := dte.removeprefix(" · "):
+            head.append(dte)
+        if tomorrow_t1.expiry_only:
+            head.append(f"⚡ {tomorrow_t1.expiry_only} only")
+        sections.append([*head, *_next_lines(tomorrow_t1, boost)])
     if month:
-        lines += ["", *month]
-    first = tomorrow_adaptive or (None if isinstance(tomorrow_t1, str) else tomorrow_t1)
-    if first is not None:
-        lines += ["", f"➡️ {day_text(first.day)}"]
-        if first.expiry_only:
-            lines.append(f"⚡ {first.expiry_only} only")
-        lines.append("")
-        if tomorrow_adaptive is not None:
-            lines += _next_lines(
-                _with_dte(
-                    "🎯 Adaptive",
-                    tomorrow_adaptive.dte,
-                    getattr(tomorrow_adaptive, "dte_source", None),
-                ),
-                tomorrow_adaptive,
-                boost.get("adaptive", False),
-            )
-            if tomorrow_t1 is not None:
-                lines += ["", SEPARATOR]  # the two lists apart
-        if isinstance(tomorrow_t1, str):
-            lines.append(tomorrow_t1)
-        elif tomorrow_t1 is not None:
-            lines += _next_lines(T1_HEAD, tomorrow_t1, boost.get("t1", False))
-    return "\n".join(lines)
+        sections.append(list(month))
+    if private:
+        sections.append([PRIVATE_HEAD, *private])
+    return f"\n\n{SEPARATOR}\n".join("\n".join(s) for s in sections)

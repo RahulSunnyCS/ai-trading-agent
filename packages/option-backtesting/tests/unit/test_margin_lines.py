@@ -177,20 +177,14 @@ def test_the_block_says_what_fits_and_what_does_not(tmp_path):
         algotest_angelone={"upload": True, "list": "t1"},
     )
     lines = margin_lines.owner_lines(TODAY, {"t1": _picks()}, tmp_path, settings=settings)
-    text = "\n".join(lines)
-    assert lines[0] == "🏦 Margin for Fri 30 Oct (non-expiry)"
-    # 3 lots × ₹2 L a lot + 10% = ₹6.6 L
-    assert "needs ≈ ₹6.6 L: 3 × ₹2 L a lot (the one non-expiry day so far) +10%" in text
-    # Angel One: the 15:50 reading, ₹7 L free: fits; cash ₹0.5 L of the ₹3.3 L 50:50 wants
-    assert "free ₹7 L (15:50 reading)" in text
-    assert "✅ fits, ₹0.4 L spare" in text
-    assert "cash ₹0.5 L of the ₹3.3 L 50:50 wants: add ₹2.8 L to clear about ₹84 a day" in text
-    # Shoonya: the 28 Oct statement less today's ₹20k; cash ₹0.8 L + SGB ₹2 L = ₹2.8 L, so at
-    # most ₹5.6 L usable under the strict 50:50 rule: short of ₹6.6 L, 2 lots fit
-    assert "free ₹9.8 L (28 Oct statement, today −₹20,000)" in text
-    assert "cash ₹2.8 L, so ₹5.6 L usable under 50:50" in text
-    assert "⚠️ short ₹1 L · 2 lots fit" in text
-    assert text.endswith("Your own strategies on these accounts come on top of these needs.")
+    assert lines == [
+        # Shoonya: 3 lots × ₹2 L + 10% = ₹6.6 L; the statement less today's ₹20k, cash ₹2.8 L,
+        # so at most ₹5.6 L usable under the strict 50:50 rule
+        "⚠️ Margin for Fri, Shoonya: ₹1 L short, 2 of 3 lots fit",
+        # Angel One: the 15:50 reading, ₹7 L free; cash ₹0.5 L of the ₹3.3 L 50:50 wants
+        "✅ Margin for Fri, Angel One: fits, ₹0.4 L spare",
+        "   add ₹2.8 L cash for the 50:50 half",
+    ]
 
 
 def test_no_block_before_any_statement_and_a_line_when_paused(tmp_path):
@@ -206,26 +200,15 @@ def test_a_type_with_no_day_yet_uses_the_most_of_any_type(tmp_path):
     _store(tmp_path)
     settings = _settings(algotest_angelone={"upload": True, "list": "t1"})
     picks = {"t1": _picks(dte={"NIFTY": "0", "SENSEX": "1"}, day=date(2026, 11, 3))}
-    text = "\n".join(margin_lines.owner_lines(TODAY, picks, tmp_path, settings=settings))
-    assert "(NIFTY expiry)" in text
-    assert "no NIFTY expiry day yet: the most of any day type" in text
+    margin_lines.owner_lines(TODAY, picks, tmp_path, settings=settings)
+    plan = tmp_path / "rotation" / "margin-plan" / "2026-11-03.json"
+    assert json.loads(plan.read_text())["accounts"]["angelone"]["perLot"] == 200000
 
 
-def test_the_block_saves_tomorrows_plan_and_compares_this_mornings_figure(tmp_path):
+def test_the_block_saves_tomorrows_plan(tmp_path):
     _store(tmp_path)
     settings = _settings(algotest_finvasia={"upload": True, "list": "t1"})
-    # last evening's plan for today said Shoonya would have ₹10 L; at 09:05 AlgoTest showed ₹9.5 L
-    plan = tmp_path / "rotation" / "margin-plan" / "2026-10-29.json"
-    plan.parent.mkdir(parents=True, exist_ok=True)
-    plan.write_text(json.dumps({"accounts": {"finvasia": {"free": 1_000_000}}}))
-    state = tmp_path / "monitor" / "2026-10-29.json"
-    state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps({"margin": {"free": {"finvasia": 950_000, "angelone": None}}}))
-    lines = margin_lines.owner_lines(TODAY, {"t1": _picks()}, tmp_path, settings=settings)
-    assert (
-        "Shoonya at 09:05 today: AlgoTest showed ₹9.5 L free (last evening's figure ₹10 L)" in lines
-    )
-    assert lines[-1].startswith("Your own strategies")
+    margin_lines.owner_lines(TODAY, {"t1": _picks()}, tmp_path, settings=settings)
     saved = json.loads((tmp_path / "rotation" / "margin-plan" / "2026-10-30.json").read_text())
     assert saved["day"] == "2026-10-30" and saved["type"] == "normal" and saved["bufferPct"] == 10
     assert saved["accounts"]["finvasia"]["lots"] == 3
@@ -289,8 +272,10 @@ def test_an_older_statement_adds_every_day_since_and_says_when_one_is_missing(tm
         ],
     )
     settings = _settings(algotest_finvasia={"upload": True, "list": "t1"})
-    text = "\n".join(margin_lines.owner_lines(TODAY, {"t1": _picks()}, root, settings=settings))
-    assert "free ₹9.85 L (27 Oct statement, since 27 Oct −₹15,000)" in text
+    lines = margin_lines.owner_lines(TODAY, {"t1": _picks()}, root, settings=settings)
+    plan = root / "rotation" / "margin-plan" / "2026-10-30.json"
+    assert json.loads(plan.read_text())["accounts"]["finvasia"]["cash"] is not None
+    assert not any("rough" in line for line in lines)
     (root / "rotation" / "live" / "2026-10-28.jsonl").unlink()
-    text = "\n".join(margin_lines.owner_lines(TODAY, {"t1": _picks()}, root, settings=settings))
-    assert "since 27 Oct −₹5,000 (a day's P&L not captured)" in text
+    lines = margin_lines.owner_lines(TODAY, {"t1": _picks()}, root, settings=settings)
+    assert "   rough: a day's live P&L is missing" in lines

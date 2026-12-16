@@ -92,6 +92,8 @@ export interface MatrixRow {
   label: string;
   sub: string;
   state: LivePick['state'];
+  /** Your-lots view and the pick trades 0 lots: its cells are empty, not +₹0 */
+  notTraded: boolean;
   cells: MatrixCell[];
   /** The newest column's figure, null when the pick has no figure yet */
   latest: number | null;
@@ -122,6 +124,7 @@ export function buildBookMatrix(
   const rows: MatrixRow[] = book.picks.map((pick) => {
     const curve = sortedCurve(pick);
     const factor = pickFactor(pick, view);
+    const notTraded = view === 'yours' && factor === 0;
     const endedAt =
       pick.state === 'closed' && curve.length > 0
         ? (curve[curve.length - 1] as [number, number])[0]
@@ -129,7 +132,7 @@ export function buildBookMatrix(
     const cells = columns.map((col): MatrixCell => {
       const raw = valueAt(curve, col.minute);
       return {
-        value: raw === null ? null : raw * factor,
+        value: raw === null || notTraded ? null : raw * factor,
         held: endedAt !== null && col.minute > endedAt,
       };
     });
@@ -138,6 +141,7 @@ export function buildBookMatrix(
       label: pick.label,
       sub: `${pick.variant}${pick.role === 'buy' ? ' · Buy add-on' : ''}`,
       state: pick.state,
+      notTraded,
       cells,
       latest: cells.length > 0 ? ((cells[cells.length - 1] as MatrixCell).value ?? null) : null,
     };

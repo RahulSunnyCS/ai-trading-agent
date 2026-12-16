@@ -245,7 +245,7 @@ def daytype_cmd(
     )
 
 
-def _resolve_picks(day, book, preview, next_session, variants, wait):
+def _resolve_picks(day, book, preview, next_session, variants, wait, saved_only=False):
     """The day's picks for one book, the way both exports resolve them: --variants, --next /
     --preview (the evening's expected picks) or the recorded 09:16 entry (waiting up to `wait`
     seconds). Exits 2 when there is nothing to export yet."""
@@ -262,9 +262,14 @@ def _resolve_picks(day, book, preview, next_session, variants, wait):
         names = [v.strip() for v in variants.split(",") if v.strip()]
         return ax.DayPicks(d, book, "given", names, [])
     if preview:
-        picks = ax.preview_picks(d, book)
+        picks = ax.preview_picks(d, book, saved_only=next_session or saved_only)
         if picks is None:
-            typer.echo(f"no expected picks for {d}: results do not reach the session before it")
+            why = (
+                "the evening message has not saved its list yet"
+                if next_session or saved_only
+                else "results do not reach the session before it"
+            )
+            typer.echo(f"no expected picks for {d}: {why}")
             raise typer.Exit(2)
         return picks
     picks = ax.recorded_picks(d, book)
@@ -278,11 +283,15 @@ def _resolve_picks(day, book, preview, next_session, variants, wait):
     return picks
 
 
-def _picks_or_skip(day, book, preview, next_session, variants, wait, from_settings):
+def _picks_or_skip(
+    day, book, preview, next_session, variants, wait, from_settings, saved_only=False
+):
     """`_resolve_picks`, except that under --from-settings a list with nothing to export yet (a
     late T1 day) is skipped, so the other list still exports; `None` when skipped."""
     try:
-        return _resolve_picks(day, book, preview, next_session, variants, wait)
+        return _resolve_picks(
+            day, book, preview, next_session, variants, wait, saved_only=saved_only
+        )
     except typer.Exit as stop:
         if not from_settings or stop.exit_code != 2:
             raise
@@ -469,12 +478,17 @@ def _has_export(
         and manifest.exists()
     ):
         return False
-    if not settings:
-        return True
     try:
         made = json.loads(manifest.read_text())
     except (OSError, ValueError):
         return False
+    from . import algtst_export as ax
+
+    if not ax.matches_saved(made, d, book):
+        typer.echo(f"{book}: the export differs from the list the message sent; exporting again")
+        return False
+    if not settings:
+        return True
     if made.get("settings_layout") != _settings_layout(settings):
         return False  # a change to what is exported: the split, a row's list, Dir x2, the add-on
     if made.get("settings_version") != settings.get("version"):
@@ -589,7 +603,9 @@ def algotest_export(
         ):
             skipped.append(b)
             continue
-        picks = _picks_or_skip(day, b, preview, next_session, variants, wait, from_settings)
+        picks = _picks_or_skip(
+            day, b, preview, next_session, variants, wait, from_settings, saved_only=only_missing
+        )
         if picks is None:
             missing.append(b)
             continue

@@ -129,13 +129,13 @@ def test_result_goes_to_private_chat_and_group(telegram, evening_store):
     assert [request["chat_id"] for request in telegram] == ["123", "-456"]
     for request in telegram:
         text = request["text"]
-        assert text.startswith("📊 Tue 13 Oct · result\n1 lot per strategy, after costs")
-        assert "🎯 Adaptive   +₹300" in text
+        assert text.startswith("📊 Tue 13 Oct\n🎯 Tuned Adaptive · ")
+        assert "+₹300" not in text  # Classic is not in the message
         assert "➡️ Wed 14 Oct" in text
         assert "Steady" not in text and "Calendar" not in text and "Baseline" not in text
         assert "parse_mode" not in request
     # both say T1 was not recorded (the group gets the owner's message, with no live lines here)
-    assert "🧪 Tuned Adaptive (In Testing phase) · not recorded today" in telegram[0]["text"]
+    assert "🎯 Tuned Adaptive · not recorded today" in telegram[0]["text"]
     assert telegram[1]["text"] == telegram[0]["text"]
 
 

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Every 2 minutes: restart the scheduler if its loop has stopped ticking
+  (apps/scheduler/src/watchdog.ts). KeepAlive on the scheduler only covers a process that
+  exits; on 2026-11-30 it stayed alive and started nothing for eleven hours.
+
+  Deliberately not a scheduler job, and short-lived: StartInterval is launchd's own timer.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.ai-trading-agent.scheduler-watchdog</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/rahul/.bun/bin/bun</string>
+        <string>apps/scheduler/src/watchdog.ts</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/rahul/Projects/ai-trading-agent</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>120</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/rahul/Library/Logs/ai-trading-agent/scheduler-watchdog.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/rahul/Library/Logs/ai-trading-agent/scheduler-watchdog.log</string>
+</dict>
+</plist>

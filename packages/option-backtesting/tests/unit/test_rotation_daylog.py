@@ -806,7 +806,7 @@ def test_the_post_says_when_nothing_was_written(client):
     assert len(placements.read(root).rows) == 1
 
 
-def _replay_setup(client, monkeypatch, lot_by_date: bool):
+def _replay_setup(client, monkeypatch, lot_by_date: bool, data=None):
     """Store `N_wide_0917` for the replay day through `update_day`, with a reference whose lot
     size depends on the sizing date (65 on the registered sizing date, 75 on any other)."""
     from option_backtesting.api import rotation_log_routes as routes
@@ -817,7 +817,7 @@ def _replay_setup(client, monkeypatch, lot_by_date: bool):
     from .test_legwise_engine import DAY
 
     c, root = client
-    data = _replay_day()
+    data = data or _replay_day()
     monkeypatch.setattr(update, "load_day", lambda r, u, d: data)
     monkeypatch.setattr(update, "day_attributes", lambda r, d: syn.attrs_for(d))
     monkeypatch.setattr(routes, "load_day", lambda r, u, d: data)
@@ -854,6 +854,54 @@ def test_the_replay_uses_the_lot_sizing_date_the_stored_result_used(client, monk
         load_legwise(strategy_path(name)), _replay_day(), _ref_for(monkeypatch), day
     )
     assert round(other.gross, 2) != body["rotation"]["simulated_gross"]
+
+
+def test_a_slipped_replay_of_a_stop_loss_day_matches_the_slipped_copy(client, monkeypatch):
+    """The Slippage copy is the stored run less the slippage of its fills, not a run at slipped
+    prices (a stop placed from a slipped entry fills elsewhere): the replay is compared after the
+    same cost, so a stop-loss day still reads as matching."""
+    from option_backtesting.legwise.engine import simulate_day
+    from option_backtesting.legwise.schema import load_legwise
+    from option_backtesting.rotation import slip_store
+    from option_backtesting.rotation.lists import SIZING_DATE
+    from option_backtesting.rotation.variants import strategy_path
+
+    from .test_legwise_engine import bars
+    from .test_legwise_engine import day as day_data
+
+    data = day_data(
+        {
+            (22050.0, "CE"): bars(
+                100,
+                {"09:16": (100, 101, 99, 100), "09:40": (100, 260, 99, 250), "15:27": (250,) * 4},
+            ),
+            (21950.0, "PE"): bars(90, {"09:16": (90, 91, 89, 90), "15:27": (60, 61, 59, 60)}),
+        }
+    )
+    c, root, name, day, routes = _replay_setup(client, monkeypatch, lot_by_date=False, data=data)
+    stored = daylog.read_rows(name, root)[day]
+    sim = simulate_day(
+        load_legwise(strategy_path(name)),
+        data,
+        routes.default_reference_data(),
+        date.fromisoformat(SIZING_DATE),
+    )
+    cost = slip_store.slip_cost(sim, 0.5)[0]
+    assert cost > 0
+    # the copy the nightly fill writes: the stored row less the fills' slippage
+    copy = store.slip_path(store.results_dir(root) / f"{name}.csv", 0.5)
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    cols = store.RESULT_COLUMNS
+    row = {"day": day.isoformat(), "net": stored["gross"] - cost, "gross": stored["gross"] - cost}
+    copy.write_text(",".join(cols) + "\n" + ",".join(str(row.get(k, "")) for k in cols) + "\n")
+    r = c.get(
+        "/legwise/rotation/forensics",
+        params={"variant": name, "day": day.isoformat(), "slippage": "0.5"},
+    )
+    rot = r.json()["rotation"]
+    assert rot["stored_gross"] == pytest.approx(stored["gross"] - cost, abs=0.01)
+    assert rot["simulated_gross"] == pytest.approx(rot["stored_gross"], abs=0.01)
+    assert rot["matches_stored"] is True
 
 
 def _ref_for(monkeypatch):
