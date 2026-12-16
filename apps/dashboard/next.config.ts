@@ -33,7 +33,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // A cold whole-market Broad Momentum run (or Custom Index) takes about a minute; Next's default
   // 30s rewrite-proxy timeout would drop it as a 500. Matches the Fastify proxy's 180s.
-  experimental: { proxyTimeout: 180_000 },
+  // `agentUpgrade`: `next upgrade --agent` and its reminders cover security fixes only. `next dev`
+  // keeps a short reminder block in AGENTS.md for it (separate from `agentRules` above).
+  experimental: { proxyTimeout: 180_000, agentUpgrade: 'security' },
   // The Guide's pages are Markdown files imported as strings (`import body from './x.md?raw'`,
   // BL-041). Vitest understands `?raw` natively; Turbopack (Next 16's bundler for `next dev`
   // and `next build`) needs this one rule.

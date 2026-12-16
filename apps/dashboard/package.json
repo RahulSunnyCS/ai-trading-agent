@@ -22,7 +22,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "lightweight-charts": "^4.2.0",
     "lucide-react": "^1.17.0",
-    "next": "^16.4.1",
+    "next": "^16.5.2",
     "plotly.js-basic-dist-min": "^4.1.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -31,7 +31,7 @@
     "zustand": "^4.5.0"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.13",
+    "@opennextjs/cloudflare": "^1.21.1",
     "@playwright/test": "^1.59.1",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^20.0.0",
@@ -43,6 +43,6 @@
     "tailwindcss": "^3.4.0",
     "typescript": "^5.5.0",
     "vitest": "^2.0.0",
-    "wrangler": "^4.148.0"
+    "wrangler": "^4.160.1"
   }
 }
