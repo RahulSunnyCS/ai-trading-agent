@@ -972,7 +972,7 @@ const BASE_JOBS: Job[] = [
       },
       {
         id: 'result',
-        // The 16:00 message (BL-125): Adaptive's and the T1 track's one-lot net paper gain and
+        // The 16:00 message (BL-125): Tuned Adaptive's (the T1 track's) one-lot net paper gain and
         // tomorrow's strategies in full. Never before 16:00. An attempt that finds Adaptive (or,
         // before 16:25, T1) incomplete exits 2 and is retried every 5 minutes to about 16:35; the
         // message goes at 16:25 at the latest, the T1 part later if it was missing. Sent markers make

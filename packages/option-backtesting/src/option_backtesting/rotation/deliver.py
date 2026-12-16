@@ -38,9 +38,6 @@ from .pick import PickError, PickResult
 
 IST = ZoneInfo("Asia/Kolkata")
 
-#: room for a message: Telegram's 4,096 characters less the notifier's own margin
-MESSAGE_LIMIT = 4000
-
 Echo = Callable[[str], None]
 #: (text, severity, chat_id or None for the owner's chat) -> delivered
 SendText = Callable[..., bool]
@@ -269,23 +266,28 @@ def message_capital(day: date | None = None) -> dict[str, float]:
     }
 
 
-def _month_so_far(day: date, adaptive, t1, boost: dict[str, bool], root: Path | None, echo: Echo):
-    """((Adaptive's paper month, T1's), the account's real month) for the evening message; T1's
-    only when its day is in (`t1`), the real one for the owner's copy only. A failure here leaves
-    that part out, never the result."""
-    paper = [None, None]
-    real = None
-    try:
-        paper[0] = month.paper(day, root, boost=boost.get("adaptive", False), today=adaptive)
-        if t1 is not None:
-            paper[1] = month.paper(day, root, "t1", boost.get("t1", False), today=t1)
-    except Exception as error:  # noqa: BLE001
-        echo(f"month so far (paper) skipped: {type(error).__name__}: {error}")
-    try:
-        real = month.real(day, root)
-    except Exception as error:  # noqa: BLE001
-        echo(f"month so far (account) skipped: {type(error).__name__}: {error}")
-    return tuple(paper), real
+def _paper_lines(
+    day: date, t1, boost: dict[str, bool], capital, root: Path | None, echo: Echo
+) -> list[str]:
+    """Tuned Adaptive's paper month and last 10 / 30 day averages, only when its day is in; a
+    figure that fails is left out on its own, never the others or the result."""
+    if t1 is None:
+        return []
+
+    def figure(name: str, make):
+        try:
+            return make()
+        except Exception as error:  # noqa: BLE001
+            echo(f"{name} skipped: {type(error).__name__}: {error}")
+            return None
+
+    boosted = boost.get("t1", False)
+    figures = (
+        figure("month so far", lambda: month.paper(day, root, "t1", boosted, today=t1)),
+        figure("10-day average", lambda: month.recent(day, 10, root, "t1", today=t1)),
+        figure("30-day average", lambda: month.recent(day, 30, root, "t1", today=t1)),
+    )
+    return messages.month_lines(day, *figures, (capital or {}).get("t1"))
 
 
 def _t1_standing(day: date, t1, root: Path | None, echo: Echo):
@@ -437,7 +439,7 @@ def _send_result_locked(
     group_t1_owed = bool(group_id) and done("group-t1-owed") and not done("group-t1")
     if owner_needed or group_needed:
         next_adaptive = _tomorrow_adaptive(day, root, echo) if with_tomorrow else None
-        next_t1 = _tomorrow_t1(day, root, echo) if next_adaptive is not None else None
+        next_t1 = _tomorrow_t1(day, root, echo) if with_tomorrow else None
         if kind == "ready":
             t1_part = t1
         elif kind == "none":
@@ -448,38 +450,24 @@ def _send_result_locked(
         live = live_compare.owner_lines(day, root, echo)
         boost = message_boost(day)
         t1_day = t1 if kind == "ready" else None
-        paper, real = _month_so_far(day, adaptive, t1_day, boost, root, echo)
-        capital = message_capital(day)
+        paper = _paper_lines(day, t1_day, boost, message_capital(day), root, echo)
         standing_part = messages.standing_lines(_t1_standing(day, t1_day, root, echo))
-        private = result.render(
-            adaptive,
-            t1_part,
-            next_adaptive,
-            next_t1,
-            live,
-            boost=boost,
-            month=[*messages.month_lines(day, *paper, real, capital), *standing_part],
-        )
-        group = result.render(
-            adaptive,
-            t1_part,
-            next_adaptive,
-            next_t1,
-            boost=boost,
-            month=[*messages.month_lines(day, *paper, capital=capital), *standing_part],
-        )
-        # BL-205: whether tomorrow's lots fit each account's margin, the owner's copy only; one
-        # line per account when the whole block would pass Telegram's limit (it is cut at the end)
+        figures = [*paper, *standing_part]
+        group = result.render(adaptive, t1_part, next_t1, boost=boost, month=figures)
+        # BL-205: whether tomorrow's lots fit each account's margin, the owner's copy only
         block = (
             margin_lines.owner_lines(day, {"core": next_adaptive, "t1": next_t1}, root, echo)
             if owner_needed
             else None
         )
-        if block:
-            whole = f"{private}\n\n" + "\n".join(block)
-            if len(whole) > MESSAGE_LIMIT:
-                whole = f"{private}\n\n" + "\n".join(margin_lines.compact(block))
-            private = whole
+        private = result.render(
+            adaptive,
+            t1_part,
+            next_t1,
+            [*(live or []), *(block or [])],
+            boost=boost,
+            month=figures,
+        )
         echo(private)
         if not telegram:
             return 0
