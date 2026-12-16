@@ -362,7 +362,7 @@ Otherwise:
   the message).
 - `realised/` — BL-168 Phase 4: the contract-notes store (`TRADING_DATA_ROOT/contract-notes/`, written by
   `packages/contract-notes`) read as the owner's sheet: `store.py` (load; a damaged line is a problem, never fatal),
-  `ratios.py` (the sheet's columns O, P, Q, R, S, T, U, V, W, X, Y, Z by its own formulas, the summary block, months,
+  `ratios.py` (the sheet's columns O, P, Q, R, S, T, U, V, W, X, Y, Z by its own formulas, except that a day's net leaves out the premium of positions still open at its close, BL-251: `trips.carry` holds it back and releases it on the day the position goes flat or expires; `note_net` is the note's own figure, the summary block, months,
   FY; `other_debits`, an estimate of ₹1,000 per F&O broker a year, beside the figures, never inside them), `trips.py`
   (fills paired flat-to-flat per contract; the note's other charges shared by turnover so trips add up
   to the final net; turnover; a broker in `TRADES_FROM` gives trips only from that day, Angel One from 2026-02-02),

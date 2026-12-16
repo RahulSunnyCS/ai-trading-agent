@@ -3,7 +3,7 @@
 Rules and workflow: [README.md](README.md). New item: copy [_TEMPLATE.md](_TEMPLATE.md).
 Committed work lives in [`../TODO.md`](../TODO.md).
 
-Last updated: 2026-12-02
+Last updated: 2026-12-16
 
 ## Open
 
@@ -54,6 +54,8 @@ Sorted by priority (P0 first), then ID.
 | [BL-211](BL-211-day-type-list-rules.md) | Day-type list rules in Settings › Automation: an account row trades a different list (None / Classic / Tuned) when a condition on the session holds (one index's weekdays to expiry, or the weekday), first match wins, resolved per session by every job, with a today / tomorrow preview on the page | P1 | In progress | feature | options / scheduler / dashboard |
 | [BL-231](BL-231-intraday-collection-no-evening-job.md) | Collect the day's option data during the session (5-minute tiers, shared Angel One / Fyers request budget) so no evening collection job is needed; Phase 1 fixes the Angel One rate-limit abort; Phase 6 adds a live picks × time matrix to the Live board | P1 | In progress | improvement | options / infra |
 | [BL-236](BL-236-lot-rebalance-equal-split.md) | Momentum lots: a due lot rebalances by the backtest's equal split of the sleeve's exits and free cash, not toward the sleeve's drifted end weights (20 Nov's lot 1 plan is the case); Phase 1 measures the gap on past rebalances | P1 | In progress: built, 20 Nov orders on it; Phase 4 open | improvement | momentum |
+| [BL-251](BL-251-realised-excludes-open-positions.md) | Daily realised P&L leaves out premium of positions still open (the 7 Dec Shoonya +₹20k was open shorts; trips say −₹3.3k) | P1 | In progress | bug | options |
+| [BL-249](BL-249-t1-cloud-server.md) | Run the T1 daily trading jobs on a small cloud server; the Mac keeps the full history and pulls new days | P1 | Planned | feature | infra / options |
 | [BL-250](BL-250-fixed-base-as-account-list.md) | Fixed base (2 × Widesl OTM1 + 1 × Dir ATM) as a list a Settings › Automation row can trade, on AlgoTest and Quantiply, with the list choice as a dropdown | P2 | Planned | feature | options / scheduler / dashboard |
 | [BL-252](BL-252-sl115-widesl-floor.md) | At least one 115% Widesl among each day's Adaptive picks: does the floor keep the return and shrink the tail? Done, killed: on T1 the floor costs −₹222 a day [−349, −98] with a deeper drawdown, binding on half the days; on Core it never binds | P3 | Done | research | options |
 | [BL-253](BL-253-daytype-variants-vs-adaptive.md) | Day-type variants vs Adaptive: Core-298 plus time-generic and band winners (expiry / non-expiry), first-year selection, test year 2025-10 → 2026-10, 10% day-type weight | P1 | Result: registered 10% weight fails on drawdown; unweighted T1 +₹223/lot-day gross, +₹204 net, shallower DD (ablation); T2 no win | research | options |

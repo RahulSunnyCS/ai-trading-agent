@@ -693,3 +693,86 @@ def test_the_routes_see_a_changed_note_or_input_at_once(tmp_path, monkeypatch):
     summary = client.get("/legwise/contract-notes/summary").json()
     contract_notes_routes._clear()
     assert client.get("/legwise/contract-notes/summary").json() == summary
+
+
+# --- open positions are not profit (BL-251) ------------------------------------------------
+
+
+def test_premium_of_a_position_held_overnight_counts_when_it_closes(tmp_path):
+    day1 = _note(
+        "2026-04-06",
+        "A1",
+        1000,
+        0,
+        trades=[_fill("sell", 75, 1000, "15:10:00")],
+        trades_check="fills",
+    )
+    day2 = _note(
+        "2026-04-07",
+        "A1",
+        -400,
+        0,
+        trades=[_fill("buy", 75, -400, "09:30:00")],
+        trades_check="fills",
+    )
+    book = _book(tmp_path, {"2026-04-06": [day1], "2026-04-07": [day2]})
+    rows = {r.day.isoformat(): r for r in ratios.daily(book)}
+    assert float(rows["2026-04-06"].net) == 0.0  # sold, still open
+    assert float(rows["2026-04-06"].note_net) == 1000.0
+    assert float(rows["2026-04-07"].net) == 600.0  # the closed round trip
+    assert sum(r.net for r in rows.values()) == sum(r.note_net for r in rows.values())
+
+
+def test_a_short_that_expires_is_counted_on_its_expiry_day(tmp_path):
+    day1 = _note(
+        "2026-04-06",
+        "A1",
+        1000,
+        0,
+        trades=[_fill("sell", 75, 1000, "15:10:00", expiry="2026-04-07")],
+        trades_check="fills",
+    )
+    day2 = _none("2026-04-07", "A1")
+    day3 = _note("2026-04-08", "A1", 50, 0)
+    book = _book(tmp_path, {"2026-04-06": [day1], "2026-04-07": [day2], "2026-04-08": [day3]})
+    rows = {r.day.isoformat(): r for r in ratios.daily(book)}
+    assert float(rows["2026-04-06"].net) == 0.0
+    assert float(rows["2026-04-07"].net) == 1000.0
+    assert float(rows["2026-04-08"].net) == 50.0
+
+
+def test_a_position_still_open_stays_out_of_the_net_and_flat_days_are_unchanged(tmp_path):
+    flat = _note(
+        "2026-04-06",
+        "A1",
+        600,
+        0,
+        trades=[_fill("sell", 75, 1000, "09:30:00"), _fill("buy", 75, -400, "10:30:00")],
+        trades_check="fills",
+    )
+    book = _book(tmp_path, {"2026-04-06": [flat]})
+    (row,) = ratios.daily(book)
+    assert float(row.net) == 600.0 and row.held_back == 0
+    assert trips.carry(book) == {date(2026, 4, 6): 0}
+
+
+def test_a_note_that_did_not_read_moves_nothing(tmp_path):
+    day1 = _note(
+        "2026-04-06",
+        "A1",
+        1000,
+        0,
+        trades=[_fill("sell", 75, 1000, "15:10:00")],
+        trades_check="fills",
+    )
+    day2 = _note(
+        "2026-04-07",
+        "A1",
+        -400,
+        0,
+        trades=[_fill("buy", 75, -400, "09:30:00")],
+        trades_check="unmatched",
+    )
+    book = _book(tmp_path, {"2026-04-06": [day1], "2026-04-07": [day2]})
+    carried = trips.carry(book)
+    assert carried[date(2026, 4, 6)] == 1000 and carried[date(2026, 4, 7)] == 0
