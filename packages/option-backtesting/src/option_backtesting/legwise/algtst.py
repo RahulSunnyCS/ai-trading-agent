@@ -1,5 +1,6 @@
 """A leg-wise strategy as an AlgoTest `.algtst` file (BL-137): AlgoTest's "Import strategy" format,
-JSON for ONE strategy (one entry time, one exit time, the legs, one overall MTM stop), schema `0.8`.
+JSON for ONE strategy (one entry time, one exit time, the legs, one overall MTM stop), schema `0.9`
+(`0.8` until AlgoTest stopped accepting it).
 
 `to_algtst(spec, name)` is a pure function. It maps only what the rotation universe uses, and every
 mapping was read off an export AlgoTest itself wrote (`tests/fixtures/algtst/`): the owner's
@@ -9,7 +10,8 @@ the owner built by hand on 2026-10-19 to settle the rest:
 
 - a closest-premium strike is `EntryType.EntryByPremium` with the premium as a bare number in
   `StrikeParameter` (`150`), not an object;
-- re-entry at cost is `{"Type": "ReentryType.AtCost", "Value": {"ReentryCount": n}}`;
+- re-entry at cost is `{"Type": "ReentryType.AtCost", "Value": V}`, where `V` is
+  `{"ReentryCount": n, "ReentryWait": 0}` (`ReentryWait` since 0.9);
 - a range breakout on the leg's own premium, side high, is AlgoTest's "momentum" setting
   `{"Type": "MomentumType.DelayedBreadthHigh", "Time": <minutes from entry to the range end>,
   "Value": {"Type": "None", "Value": 0}}`; there is no separate range-breakout key;
@@ -34,7 +36,7 @@ from dataclasses import dataclass
 
 from .schema import Leg, LegwiseStrategy
 
-VERSION = "0.8"
+VERSION = "0.9"
 
 _ID_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -136,7 +138,8 @@ def _leg(spec: LegwiseStrategy, leg: Leg) -> dict:
     if leg.reentry_on_sl is None:
         reentry: dict = {"Type": "None", "Value": {}}
     elif leg.reentry_on_sl.mode == "cost":
-        reentry = {"Type": "ReentryType.AtCost", "Value": {"ReentryCount": leg.reentry_on_sl.count}}
+        value = {"ReentryCount": leg.reentry_on_sl.count, "ReentryWait": 0}
+        reentry = {"Type": "ReentryType.AtCost", "Value": value}
     else:
         raise _refuse(where, f"reentry_on_sl mode {leg.reentry_on_sl.mode}")
 

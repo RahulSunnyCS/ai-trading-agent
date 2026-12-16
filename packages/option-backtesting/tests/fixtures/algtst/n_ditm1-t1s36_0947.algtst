@@ -1,5 +1,5 @@
 {
-  "version": "0.8",
+  "version": "0.9",
   "name": "N_ditm1-t1s36_0947",
   "strategy": {
     "Ticker": "NIFTY",
@@ -56,7 +56,8 @@
         "LegReentrySL": {
           "Type": "ReentryType.AtCost",
           "Value": {
-            "ReentryCount": 2
+            "ReentryCount": 2,
+            "ReentryWait": 0
           }
         },
         "LegReentryTP": {
@@ -98,7 +99,8 @@
         "LegReentrySL": {
           "Type": "ReentryType.AtCost",
           "Value": {
-            "ReentryCount": 2
+            "ReentryCount": 2,
+            "ReentryWait": 0
           }
         },
         "LegReentryTP": {
