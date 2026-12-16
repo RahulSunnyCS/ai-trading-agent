@@ -2,7 +2,10 @@
 
 One row per session the store has a line for (the sheet's rows). Per day:
 
-- `net` — the notes' final net, added over the F&O accounts (the sheet's Final Net columns);
+- `net` — the notes' final net, added over the F&O accounts (the sheet's Final Net columns), less
+  `held_back` (BL-251): the premium of positions still open at the day's end, which a note pays in
+  as cash on the day it is sold, is held back and counted on the day the position closes or expires
+  (`trips.carry`); `note_net` is the notes' own figure;
 - `algo_fees` — AlgoTest's fee for the day's algos, the sheet's column O:
   `ROUNDUP((algos − 3) × 12.5 + 62.5)`, from `manual/<day>.json`; nothing with no algos typed;
 - `profit` (Q) = net − algo fees; `charges` (P) = the notes' total charges + algo fees. A day with
@@ -38,6 +41,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal
 
+from . import trips
 from .store import Book
 
 ZERO = Decimal(0)
@@ -62,6 +66,10 @@ class DayRow:
     notes: int
     open: int
     net: Decimal | None
+    note_net: Decimal | None  # the notes' own final net, before open positions are held back
+    held_back: (
+        Decimal  # premium of positions still open at the day's end, less what closed or expired
+    )
     note_charges: Decimal | None
     algos: int | None
     algo_fees: Decimal
@@ -183,6 +191,7 @@ def daily(
     """The sheet's rows. The running figures (cumulative, drawdown, the 50/100-row averages)
     start at the store's first day even when `start` is later, as the sheet's do."""
     rows: list[DayRow] = []
+    open_cash = trips.carry(book, account=account)
     capital_line = _CapitalLine(account)
     first_line: dict[str, date] = {}  # each F&O broker's first day in the store
     previous: date | None = None
@@ -206,7 +215,10 @@ def daily(
         manual = book.manual.get(day, {})
         algos = manual.get("algos")
         fees = algo_fee(algos) if account is None else ZERO
-        net = sum((_dec(ln["fno"].get("final_net")) for ln in notes), ZERO) if notes else None
+        note_net = sum((_dec(ln["fno"].get("final_net")) for ln in notes), ZERO) if notes else None
+        held_back = open_cash.get(day, ZERO)
+        # Realised only (BL-251): the premium of a position still open is not profit yet.
+        net = note_net if not held_back else (note_net or ZERO) - held_back
         note_charges = (
             sum((_dec(ln["fno"].get("total_charges")) for ln in notes), ZERO) if notes else None
         )
@@ -222,6 +234,8 @@ def daily(
                 notes=len(notes),
                 open=sum(1 for ln in lines if ln.get("status") == "failed"),
                 net=net,
+                note_net=note_net,
+                held_back=held_back,
                 note_charges=note_charges,
                 algos=algos,
                 algo_fees=fees,
