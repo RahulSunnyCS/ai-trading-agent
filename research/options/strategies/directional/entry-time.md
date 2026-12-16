@@ -1,6 +1,6 @@
 # Directional: entry time
 
-**Status:** Tested · **Last updated:** 2026-10-28
+**Status:** Tested · **Last updated:** 2026-11-02
 
 ## What it is
 
@@ -24,6 +24,7 @@ from 09:17 to 15:17, exit 15:28. BL-083 also tested entry at the minute an intra
 | [BL-184][bl184] | A 13:02–15:02 entry (exit 15:28) as the afternoon half of a two-set day, Adaptive's top one, beside its whole-day pick | 434 pick days 2025-01-10 → 2026-10-27, after charges, seen data | The afternoon Dir alone earns +276 net a day (DD −16,944) against the whole-day pick's +326 (DD −26,486); as part of the split not adopted (interval through zero, drawdown deeper) | [Session split](session-split.md) |
 | [BL-207][bl207] | The second of two Dir lots entered 30 / 60 min after the first (same setting), the best-ranked Dir at least 30 / 60 min later, away (earlier or later) or at a different slot, against both lots at the pick's minute | T1 normal days with a Dir pick, 219 days 2025-01-10 → 2026-11-03, after brokerage, book stop, seen data | **No evidence**: −₹259 to −₹593 a day against Dir ×2 over nine second-lot arms (last year −₹440 to −₹821), no reliably smaller drawdown or worst day | [BL-207][bl207] |
 | BL-218 (MCX minis) | 17:05 / 18:00 / 19:00 / 20:00 (evening) | CRUDEOILM, NATGASMINI, GOLDM, SILVERM; fit Nov 2024–Oct 2025, test Nov 2025–Oct 2026; **after charges, 1% slippage** | Only GOLDM expiry week passed (18:00) | [MCX page](mcx-commodities.md) |
+| BL-195 | Sell one side only, from the minute after the other side's first stop (S_ditm1-t1s44_0932: SENSEX ITM1, SL 15%, trail 10/5, RE COST 1, no entry after 14:30) instead of both sides at 09:32 | 2024-10-09 → 2026-10-30, 502 days, 1 lot, net of brokerage and 0.5% slippage; gross too | **Killed**: −₹370 a day [−668, −70] in T1's selection year, +₹31 [−197, +279] after; gross below zero in both; deeper drawdown | [BL-195][bl195] |
 
 Average ₹ per day per lot, mean of the start-time means, before charges ([BL-059][bl059]):
 
@@ -77,3 +78,4 @@ On the charged shortlist, entries from 13:00 net ₹1–76 a day ([BL-096][bl096
 [bl184]: ../../../../backlog/BL-184-directional-split-session.md
 [bl207]: ../../../../backlog/BL-207-dir-second-lot-later.md
 [bl096pc]: ../../../../backlog/BL-096-directional-qualified-list-post-charge.md
+[bl195]: ../../../../backlog/BL-195-ditm1-one-leg-after-first-sl.md

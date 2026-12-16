@@ -1,6 +1,6 @@
 # Options: is T1's year broad, does it lag regime changes, does the opening range split quiet weeks?
 
-**Status:** Tested (re-scored, not forward) · **Last updated:** 2026-10-24
+**Status:** Tested (re-scored, not forward) · **Last updated:** 2026-11-02
 
 ## What it is
 
@@ -58,6 +58,26 @@ the main window, 0.343% and 0.507%). On quiet-week days, `N_wide_0947` (Widesl O
 zero; confirmation: same sign and at least +250), **but thinly.** The high-OR group is 7 and 5 days, the
 confirmation interval includes zero, and in the confirmation year the low-OR Widesl lost on average.
 
+[BL-199][bl199] — **how fast T1 follows the kind that works** (descriptive, 2026-01-01 → 2026-11-02, 198 sessions,
+net after brokerage and 0.5% slippage; T1 / Core at 3 picks with the Dir ×2 on a non-expiry day, the two
+fixed NIFTY strategies at 4 lots, 3 on an expiry day, no book stop):
+
+| | T1 | Adaptive Core | Widesl 09:17 only | Dir 09:24 only |
+|---|---|---|---|---|
+| Total | **+₹2,93,503** | +₹1,67,134 | +₹10,548 | −₹43,464 |
+
+- The better of the two fixed strategies changes every 1.7 days on average (longest run 9 days); the
+  5-day leader changed 42 times.
+- T1's Dir share has no link to the same day's winner (correlation −0.01) and a weak, slowly building link
+  to the trailing edge: 0.02 at 1 day back, 0.22 at 5, 0.25 at 10. It responds to about a week of
+  evidence; after a change in the 5-day leader its mix followed within 20 days 18 times of 42 (median 6
+  days).
+- Chasing the winner between the two fixed strategies does not help (exploratory, several looks): −₹1,153
+  a day following yesterday's winner, +₹451 at 3 days, +₹641 at 10, against T1's +₹1,482.
+- Last 10 sessions (to 2026-11-02): T1's Dir picks +₹15,231, its Widesl picks −₹10,272, while Widesl
+  09:17 alone made +₹14,878 and Dir 09:24 +₹53,392. T1's losing Widesl were other slots (late-morning
+  SENSEX, midday NIFTY), not the kind.
+
 ## What we know
 
 Descriptive; leads, not findings.
@@ -84,3 +104,4 @@ git-ignored; regenerate with `research/bl145/run.py` (needs the TradingData volu
 - The forward journal (from 2026-10-19) is the unseen set; one day so far.
 
 [bl145]: ../../../backlog/BL-145-t1-robustness-lag-opening-range.md
+[bl199]: ../../../backlog/BL-199-t1-adaptation-speed.md

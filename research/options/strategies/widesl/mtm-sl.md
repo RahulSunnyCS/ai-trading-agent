@@ -1,6 +1,6 @@
 # Widesl: overall MTM stop
 
-**Status:** Tested · **Last updated:** 2026-10-30
+**Status:** Tested · **Last updated:** 2026-11-19
 
 ## What it is
 
@@ -23,6 +23,8 @@ use ₹3,000 (`N_wide-t1s8`) or ₹4,000 (`N_wide-t1s4`, `N_p150-t1s11`, `S_p285
 | BL-098 Phase 2 | none, ₹1,000, ₹1,500, ₹2,000, ₹2,500, ₹3,000, ₹3,500, ₹4,000 | holdout 2025-10-09 → 2026-10-09, **after charges** | Descriptive ranking; Phase 3 pending | [BL-098 report][bl098q] |
 | BL-156 | Overall stop checked at each 1-minute candle close (the engine) vs on every tick (live; modelled from each minute's high / low, calibrated on the 23 Oct live stop) | T1's and Core's Adaptive picks, 2025-01-10 → 2026-10-22, 1 lot, after brokerage | **No meaningful difference**: close +₹56 / day on T1, 90% [−17, +144]; Core +₹38 [−35, +130] | [BL-156][bl156] |
 | BL-193 | ₹3,000 instead of ₹2,500 on all 150 Core Widesl files (NIFTY OTM1 / ₹80 / ₹100, SENSEX OTM2 / ₹250 / ₹320, 25 slots each), standalone and in Adaptive (Core and T1) | Standalone 2024-10-09 → 2026-10-29; Adaptive replay 2025-01-10 → 2026-10-29; 1 lot, after brokerage; 2025-10-09 → 2026-10-09 decides | **Killed**: Core −₹72 a day [−204, +49], T1 −₹146 [−241, −62] (drawdown 19% deeper). Standalone −₹2 to +₹11 a strategy-day (five of six rise), 5th-percentile day 14–16% deeper, stop fires ~25% less | [BL-193][bl193] |
+| BL-196 | The stop checked inside the minute (one leg at its extreme; and BL-156's index-driven model) vs the close; every stop + ₹500; all 521 ranked variants, standalone and in Adaptive | 2024-10-09 → 2026-11-02; Adaptive 2025-01-10 → 2026-11-02; 1 lot, after brokerage; 2025-10-09 → 2026-10-09 decides | **Keep ₹2,500 and the close-ranked list**: the close misses a stop on 1.4–2.2% of Core Widesl strategy-days (BL-156's model; 2.8–4.4% pessimistic); ranking on intrabar results killed; + ₹500 no clear gain (T1 −₹210 a day against today under BL-156's model) | [BL-196][bl196] |
+| BL-235 | SENSEX OTM1 with the overall stop ₹3,000 beside OTM1 at ₹2,500 and the live OTM2 at ₹2,500, 25 start times | fit 2024-10-09 → 2025-10-08, test 2025-10-09 → 2026-11-18, after charges and 0.5% slippage | Descriptive: ₹3,000 − ₹2,500 on OTM1 is +₹11.9 [−1.8, +25.9] a lot-day in the fit year and −₹5.1 [−20.2, +10.0] in the test year (the stop fires on 12.6% of slot-days instead of 16.3%); as a swap for the live OTM2 it was killed (−₹25.7 [−47.3, −3.6] in the test year, a deeper drawdown) | [BL-235](../../../../backlog/BL-235-sensex-widesl-otm1.md) |
 
 Family means, 1 lot, with ₹2,500 → without ([BL-070][bl070], before charges):
 
@@ -60,6 +62,11 @@ baseline ₹13,883 in the afternoon.
   more, but the interval includes zero. Paper therefore overstates live by about ₹40–55 a day for the
   book. AlgoTest can be set to check on candle close; Quantiply cannot.
 
+- **How often the close check misses a stop (BL-196):** on 1.4–2.2% of Core Widesl strategy-days
+  under BL-156's model (0.5–1.1% for T1's own; 2.8–4.4% for Core's under the pessimistic one), once a month on a book's picks (2 Nov `N_p80_1032`:
+  −₹2,568 live, +₹2,022 on paper). Raising the stop by ₹500 removes most of those, but each Widesl's bad
+  days deepen (5th-percentile day about −₹2,550 → −₹3,060) and Adaptive earns no more; ₹2,500 stays.
+
 ## Not yet tested
 
 - Per-family levels as a pre-registered rule on unseen days (BL-070 ran no other level).
@@ -74,6 +81,7 @@ baseline ₹13,883 in the afternoon.
 
 [bl156]: ../../../../backlog/BL-156-mtm-stop-tick-vs-candle-close.md
 [bl193]: ../../../../backlog/BL-193-widesl-mtm-stop-3000.md
+[bl196]: ../../../../backlog/BL-196-intrabar-mtm-stop.md
 [bl066]: ../../../../backlog/BL-066-drb-6w3l2-daily-stop.md
 [bl070]: ../../../../backlog/BL-070-drb-without-per-strategy-stops.md
 [bl098q]: ../../../../backlog/BL-098-widesl-qualified-list-post-charge.md

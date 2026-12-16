@@ -1,6 +1,6 @@
 # Momentum: signal delay, fill time, tracking and premium warning
 
-**Status:** Tested · **Last updated:** 2026-11-02
+**Status:** Tested · **Last updated:** 2026-11-27
 
 ## What it is
 
@@ -36,6 +36,7 @@ When a signal is traded, at what price, and what the P&L is measured on.
 | BL-010 Log, 2026-10-05 | one-week delay on the default Broad run (pre-point-in-time) | 2017-01 to 2026-10 | Descriptive | 53.2% as shipped; 44.3% with a one-week delay; 40.3% with circuit locks, the tradability filter and the delay together |
 | [BL-158](../../../backlog/BL-158-momentum-monday-open-fill.md) | the followed Four Sectors group (all Fridays): delay 0 at Monday's open (C) against delay 1 at Friday's close (A); delay 0 at Friday's close (B) for reference | 28 rolling 3-year windows, 2017-01 to 2026-09 | **Killed**: fails 3 of 5 pre-registered rules ([`bl158_criteria.json`](../../../packages/momentum-backtesting/search_spaces/bl158_criteria.json)) | C beats A on CAGR and Sharpe in 5 of 28 windows (CAGR 61%, Sharpe 18%); median CAGR +1.12 pts; median drawdown 3.34 pts deeper, worst 11.26 deeper; after tax +1.28. B: median +3.0 pts, drawdown level with A |
 | [BL-176](../../../backlog/BL-176-momentum-search-on-f6-ranking.md) Stage 1 | `fill`: next Friday close (delay 1), Monday open, Monday close (new) | Broad, 2017-01 to 2026-10, F6 ranking, Stage 1 (one sampled Friday, ₹50k sleeve; 20,000 runs per arm A tag set, 10,000 B, 4,000 C1) | Descriptive, **surprise**: Monday fills lose on return as well as fall (expected: more return, deeper fall) | Median lower-bound excess, curated A: Friday −8.6, Monday open −10.2, Monday close −10.3; worst fall −44.5 / −48.2 / −48.7%; medium basket 19% / 10% / 10%; the same order in every arm. Finalist ensembles: Monday open −0.85 (curated) and −0.34 (extended) CAGR points, verdict unchanged. `search_spaces/bl176_stage1_axes.csv` |
+| [BL-246](../../../backlog/BL-246-momentum-trade-day-recheck.md) | re-check last Friday's buys and sells before trading them (`signal_delay` 1 kept): on Thursday's close (judged) or Friday's (report only); sell past the exit rank, cancel such buys, keep recovered sells | the headline's four Broad sleeves, all Fridays and as followed, 28 rolling 3-year windows, 2017-01 to 2026-11 | **Killed** | Thursday: median CAGR -0.11 pts (as followed -1.67), better in 46% of windows, drawdown 0.7 pts shallower. Cancelled buys went on to do as well as their replacements. [`bl246_criteria.json`](../../../packages/momentum-backtesting/search_spaces/bl246_criteria.json), [`bl246_result.json`](../../../packages/momentum-backtesting/search_spaces/bl246_result.json) |
 
 ## What we know
 
@@ -63,6 +64,10 @@ When a signal is traded, at what price, and what the P&L is measured on.
   trade should be judged on the journal's live fills, not on it.
 - The BL-084 and BL-085 stop tests bracketed the Monday open between a same-Friday and a
   next-Friday fill ([Broad stop-loss](../strategies/broad/stop.md)).
+
+- Keeping the one-week delay but re-checking the stale picks on Thursday's data adds nothing to the
+  headline (BL-246): a stock that slipped past the exit rank during the week did about as well
+  afterwards as the one that replaced it.
 
 ## Not yet tested
 

@@ -1,6 +1,6 @@
 # Widesl: leg stop
 
-**Status:** Tested · **Last updated:** 2026-10-30
+**Status:** Tested · **Last updated:** 2026-12-09
 
 ## What it is
 
@@ -30,6 +30,7 @@ From 2026-10-30 T1 holds at most one `N_wide-t1s4` on a day NIFTY does not expir
 | BL-155 | Stop set by the morning type at 11:00 (range so far vs the last 20 mornings): quiet 100 %, normal 80 %, wide 60 %; vs fixed 60 / 80 / 100 % and the reversed rule | Heatmap ATM straddles 11:15–14:45, exit 15:15, after charges; NIFTY 2025-01 → 2026-10 decides; NIFTY 2022–24 and SENSEX reported | **Killed**: +₹40 vs +₹32–35 a lot-day, every interval includes zero, below shuffled labels; the real-Widesl step was not run | [BL-155][bl155] |
 | BL-156 Amendment 1 | Leg stop checked on every tick (the engine: bar high / low) vs at the 1-minute close (exit at that close), crossed with the MTM rule | T1's Adaptive picks, 2025-01-10 → 2026-10-22, 1 lot, after brokerage | **Tick is better**: candle-close leg stops cost −₹432 a day on the book (−₹591 to −₹272), in every half-year; Widesl: −₹95 a pick | [BL-156][bl156] |
 | BL-191 | T1's SL150% NIFTY OTM1 setting (`N_wide-t1s4`: SL150 %, trail 25/15, RE cost ×1, MTM ₹4,000, 25 slots) removed from T1's ranking, or allowed on NIFTY expiry days only | Adaptive (list C) over T1, 2025-01-10 → 2026-10-29, 1 lot, after brokerage; 2025-10-09 → 2026-10-09 decides | **Drop killed**: −₹116 a day [−365, +96], −₹150 over all days with a deeper drawdown. **Expiry only: no difference**: +₹55 [−92, +198], drawdown 1% shallower, 5th-percentile day worse. Post hoc (8 days): two or more copies on a non-expiry day −₹4,208 a day vs −₹1,148 without. **Amendment 1**: in its place on non-expiry days a 115% Widesl at a ₹3,000 overall stop (trail 15/10, or 25/15 with RE cost): +₹24 / +₹25 [−95, +144], **no difference** (drawdown 5% shallower, 5th-percentile day 7% worse). **Amendment 2**: at most one copy a day, no difference by the rule; capped on non-expiry days only +₹40 [+8, +77], 8 of 435 days changed. **Amendment 3**: none on non-expiry days, +₹111 [+12, +220] on 2025-10 → 2026-10 but −₹88 on the year before; no difference by the rule | [BL-191][bl191] |
+| BL-252 | A floor of at least one 115% Widesl in list C's three core picks (replace the lowest Widesl with the best 115% Widesl when none is picked) | T1 and Core-298 pools, 2025-01-10 → 2026-12-08 (461 sessions), 1 lot, after 0.5% slippage and brokerage, in-sample | **Killed on T1**: −₹222 a day [−349, −98], binds on 229 days, drawdown ₹44.1k vs ₹40.5k, 5th-percentile day unchanged. On Core it never binds | [BL-252][bl252] |
 | BL-218 (MCX minis) | 80 / 115 / 150% | CRUDEOILM, NATGASMINI, GOLDM, SILVERM; fit Nov 2024–Oct 2025, test Nov 2025–Oct 2026; **after charges, 1% slippage** | No pass | [MCX page](mcx-commodities.md) |
 
 Leg-stop rows in the post-charge top four (holdout, mean over the band's start-time files):
@@ -94,3 +95,5 @@ Leg-stop rows in the post-charge top four (holdout, mean over the band's start-t
 [bl128]: ../../../../backlog/BL-128-sensex-premium-widesl-sl-selection.md
 [bl156]: ../../../../backlog/BL-156-mtm-stop-tick-vs-candle-close.md
 [bl191]: ../../../../backlog/BL-191-t1-without-sl150-widesl.md
+
+[bl252]: ../../../../backlog/BL-252-sl115-widesl-floor.md

@@ -1,6 +1,6 @@
 # Widesl: entry time
 
-**Status:** Tested · **Last updated:** 2026-10-29
+**Status:** Tested · **Last updated:** 2026-11-13
 
 ## What it is
 
@@ -28,6 +28,7 @@ times for each family.
 | BL-187 | Strongest Widesl by Adaptive's morning ranking among starts from 14:02, run in place of the picked Dir (cut 2 minutes before) | 434 pick days 2025-01-10 → 2026-10-27, T1 and Core, after charges, seen data | The late Widesl earns +₹75 [+44, +106] net per margin lot-day and beats a random late Widesl by +₹44 [+8, +79]; entered 14:02 on half the days; the book gain of +₹32 [−11, +74] is gone at ₹115 late-fill cost per lot; not adopted | [BL-187][bl187] |
 | BL-188 | The strongest 14:02 Widesl in place of the picked Dir (cut at 14:00) | NIFTY 2022-04-05 → 2024-10-08, 618 pick days, after charges | **Killed**: the late Widesl added earned +₹33 a margin lot-day (+₹75 in 2025-26), the swap −₹44 [−78, −12]; no live entry after 13:17 to measure 14:00 slippage (23 midday copies: median −₹6.5 a lot) | [BL-188][bl188] |
 | BL-218 (MCX minis) | 17:05 / 18:00 / 19:00 / 20:00 (evening) | CRUDEOILM, NATGASMINI, GOLDM, SILVERM; fit Nov 2024–Oct 2025, test Nov 2025–Oct 2026; **after charges, 1% slippage** | No pass | [MCX page](mcx-commodities.md) |
+| [BL-259][bl259] | The base Widesl (N/S_wide_0917 settings) entered at 14:30, 14:45 or 15:00, held to 15:28, on non-expiry Fridays (Mon–Thu beside it) | 2025-01 → 2026-11 both indices; NIFTY 2022-01 → 2024-10; 0.5 % slippage, after brokerage | **None holds**: every time lost on Fridays in both periods (−₹110 to −₹124 a Friday in 2025–26, −₹39 to −₹102 on NIFTY 2022–24) and on Mon–Thu | `research/bl224/out_2026-11-13.txt` (tracked) |
 
 Average ₹ per day per lot, mean of the start-time means, before charges ([BL-059][bl059]):
 
@@ -42,6 +43,9 @@ After charges, the band leaders earn (₹ per day, [BL-098 report][bl098q]): NIF
 
 ## What we know
 
+- **The last half hour does not pay (BL-259).** Sold at 14:30, 14:45 or 15:00 and held to 15:28, the base Widesl
+  lost on non-expiry Fridays and on Monday–Thursday, in 2025–26 and on NIFTY 2022–24, after 0.5 % slippage and
+  brokerage: too little premium is left to cover two orders a leg.
 - Before charges no time of day is reliably better. NIFTY's two-year view (BL-054) favours the early
   morning; the one-year whole-day view (BL-059) is flat, and the rank correlation of start-time averages
   between the two halves is −0.45 (NIFTY) and −0.01 (SENSEX).
@@ -81,3 +85,4 @@ After charges, the band leaders earn (₹ per day, [BL-098 report][bl098q]): NIF
 [bl182]: ../../../../backlog/BL-182-widesl-split-session.md
 [bl187]: ../../../../backlog/BL-187-dir-cut-late-widesl.md
 [bl188]: ../../../../backlog/BL-188-fixed-1400-dir-cut-nifty-2022-24.md
+[bl259]: ../../../../backlog/BL-259-friday-late-widesl.md
