@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { savedListProblem } from './saved-list.js';
+import { changedSinceUpload, savedListProblem } from './saved-list.js';
 
 const DAY = '2026-12-16';
 const DOC = { t1: { day: DAY, core: ['N_dir_1117', 'S_wide_0932'], buy: ['N_buy_0947'] } };
@@ -35,4 +35,17 @@ test('no saved list for the session or book is refused', () => {
   ] as const) {
     assert.match(savedListProblem(doc, book, day, core) ?? '', /cannot be checked/);
   }
+});
+
+test('a copy AlgoTest holds with other content is named; one never uploaded is not', () => {
+  const uploaded = new Map([
+    ['T1 · a', 'x'],
+    ['T1 · b', 'mismatch:y'],
+  ]);
+  const picks = [
+    { name: 'T1 · a', sha: 'x' },
+    { name: 'T1 · b', sha: 'y' },
+    { name: 'T1 · c', sha: 'z' },
+  ];
+  assert.deepEqual(changedSinceUpload(uploaded, picks), ['T1 · b']);
 });

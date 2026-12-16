@@ -39,11 +39,11 @@ import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
 import { openLive } from './live-ready.js';
 import { hhmm, setupSheet } from './live-sheet.js';
 import { algotestLoginLocked } from './login-lock.js';
-import { readSavedList, savedListProblem } from './saved-list.js';
+import { changedSinceUpload, readSavedList, savedListProblem } from './saved-list.js';
 import { redact, registerSecret } from './secrets.js';
 import { livePage } from './selectors.js';
 import { stopHeld } from './stop-hold.js';
-import { type Manifest, istToday } from './strategy-plan.js';
+import { type Manifest, istToday, owned, parseLedger, sha256 } from './strategy-plan.js';
 import { visibleWithin } from './wait.js';
 
 /**
@@ -439,7 +439,22 @@ async function runDir(dir: string, values: Values, automation: Automation | null
       )
     : null;
   if (otherList && !deploying) console.error(otherList);
-  const refusal = stale ?? (deploying ? (otherList ?? place.problem) : null);
+  // the same name with other content: the morning top-up never replaces, so do not activate it
+  let oldCopy: string | null = null;
+  const uploads = join(resolve(dir), '..', '..', 'ledger.jsonl');
+  if (values.morning && existsSync(uploads)) {
+    const files = await Promise.all(
+      morning.kept.map(async (s) => ({
+        name: s.name,
+        sha: sha256(await readFile(join(resolve(dir), s.file), 'utf8')),
+      })),
+    );
+    const changed = changedSinceUpload(owned(parseLedger(await readFile(uploads, 'utf8'))), files);
+    if (changed.length)
+      oldCopy = `AlgoTest holds other content than today's export for ${changed.join(', ')} (delete those copies and upload again); nothing activated`;
+  }
+  if (oldCopy && !deploying) console.error(oldCopy);
+  const refusal = stale ?? (deploying ? (otherList ?? oldCopy ?? place.problem) : null);
   if (refusal) {
     const text = `⚠️ AlgoTest ${manifest.book.toUpperCase()} for ${manifest.day}: ${refusal}`;
     console.error(text);

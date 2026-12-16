@@ -42,6 +42,15 @@ export function savedListProblem(
   return `the export is not the list the evening message sent (${parts.join('; ')}); nothing activated`;
 }
 
+/** Picks whose export file is not what the tool last uploaded under that name: AlgoTest still
+ * holds another day's content, which activating by name would trade. */
+export function changedSinceUpload(
+  uploaded: Map<string, string>,
+  picks: Array<{ name: string; sha: string }>,
+): string[] {
+  return picks.filter((p) => (uploaded.get(p.name) ?? p.sha) !== p.sha).map((p) => p.name);
+}
+
 export async function readSavedList(root: string | undefined, day: string): Promise<unknown> {
   if (!root?.trim()) return null;
   try {

@@ -997,6 +997,27 @@ const BASE_JOBS: Job[] = [
         fixHint:
           'If the evening run only finished on a later retry, its last step sends the result itself; otherwise: uv run --directory packages/option-backtesting obt rotation result  (the evening run must have stored the results first; add --force to resend)',
       },
+      // A T1 day `t1-update` missed is tried once more before the uploads: they read the list the
+      // message saved, and T1's is saved only when its result goes out. No retries, so it never
+      // holds the uploads; `t1-catch-up` at the end is the retried net.
+      {
+        id: 't1-retry',
+        argv: ['uv', 'run', '--directory', OPTIONS, 'obt', 'rotation', 'update', '--track', 't1'],
+        cwd: '.',
+        timeoutMinutes: 20,
+        onFail: 'continue',
+        group: 'catalog',
+        fixHint:
+          'uv run --directory packages/option-backtesting obt rotation update --track t1, then obt rotation result',
+      },
+      {
+        id: 't1-message',
+        argv: ['uv', 'run', '--directory', OPTIONS, 'obt', 'rotation', 'result'],
+        cwd: '.',
+        timeoutMinutes: 10,
+        onFail: 'continue',
+        fixHint: 'uv run --directory packages/option-backtesting obt rotation result',
+      },
       // AlgoTest (BL-137, BL-197). The export exits 2 while the day's results are incomplete; here
       // they are complete by construction. Exit 3 (a conflict, a read-back that differs, a delete
       // only the owner can sort out, or a STOP) is never retried. Held by the stop button and a

@@ -116,6 +116,8 @@ describe('job registry', () => {
       'derived-rebuild',
       't1-update',
       'result',
+      't1-retry',
+      't1-message',
       'algotest-export',
       'algotest-upload',
       'algotest-setup',
