@@ -262,9 +262,14 @@ def _resolve_picks(day, book, preview, next_session, variants, wait):
         names = [v.strip() for v in variants.split(",") if v.strip()]
         return ax.DayPicks(d, book, "given", names, [])
     if preview:
-        picks = ax.preview_picks(d, book)
+        picks = ax.preview_picks(d, book, saved_only=next_session)
         if picks is None:
-            typer.echo(f"no expected picks for {d}: results do not reach the session before it")
+            why = (
+                "the evening message has not saved its list yet"
+                if next_session
+                else "results do not reach the session before it"
+            )
+            typer.echo(f"no expected picks for {d}: {why}")
             raise typer.Exit(2)
         return picks
     picks = ax.recorded_picks(d, book)
@@ -469,12 +474,17 @@ def _has_export(
         and manifest.exists()
     ):
         return False
-    if not settings:
-        return True
     try:
         made = json.loads(manifest.read_text())
     except (OSError, ValueError):
         return False
+    from . import algtst_export as ax
+
+    if not ax.matches_saved(made, d, book):
+        typer.echo(f"{book}: the export differs from the list the message sent; exporting again")
+        return False
+    if not settings:
+        return True
     if made.get("settings_layout") != _settings_layout(settings):
         return False  # a change to what is exported: the split, a row's list, Dir x2, the add-on
     if made.get("settings_version") != settings.get("version"):

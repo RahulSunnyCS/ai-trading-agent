@@ -39,6 +39,7 @@ import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
 import { openLive } from './live-ready.js';
 import { hhmm, setupSheet } from './live-sheet.js';
 import { algotestLoginLocked } from './login-lock.js';
+import { readSavedList, savedListProblem } from './saved-list.js';
 import { redact, registerSecret } from './secrets.js';
 import { livePage } from './selectors.js';
 import { stopHeld } from './stop-hold.js';
@@ -428,7 +429,17 @@ async function runDir(dir: string, values: Values, automation: Automation | null
       ? staleExport(manifest.settings_version, automation.version)
       : null;
   const place = placements(manifest, morning.kept, brokers);
-  const refusal = stale ?? (deploying ? place.problem : null);
+  // what Telegram sent is what trades: an export holding anything else activates nothing
+  const otherList = values.morning
+    ? savedListProblem(
+        await readSavedList(process.env.TRADING_DATA_ROOT, manifest.day),
+        manifest.book,
+        manifest.day,
+        manifest.strategies,
+      )
+    : null;
+  if (otherList && !deploying) console.error(otherList);
+  const refusal = stale ?? (deploying ? (otherList ?? place.problem) : null);
   if (refusal) {
     const text = `⚠️ AlgoTest ${manifest.book.toUpperCase()} for ${manifest.day}: ${refusal}`;
     console.error(text);
