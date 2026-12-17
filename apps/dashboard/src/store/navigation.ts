@@ -1,25 +1,29 @@
 import {
   ARCHIVED_TABS,
-  CONFIGURABLE_TABS,
+  CONFIGURABLE_ENTRIES,
   NAV_GROUPS,
+  type NavEntry,
+  type NavEntryId,
   type NavGroup,
   PINNED_TABS,
   type Tab,
+  navEntryFor,
 } from '../components/shell/nav';
 
 const STORAGE_KEY = 'ata.navigation.v1';
-const CONFIGURABLE_IDS = CONFIGURABLE_TABS.map((item) => item.id);
-const CONFIGURABLE_SET = new Set<Tab>(CONFIGURABLE_IDS);
+const CONFIGURABLE_IDS = CONFIGURABLE_ENTRIES.map((item) => item.id);
+const CONFIGURABLE_SET = new Set<NavEntryId>(CONFIGURABLE_IDS);
 
 /**
  * The shape of the stored value. 1 (no `version` field): written before the Archived engine
- * section; 2: written since, so its `hidden` list is the reader's own choice.
+ * section; 2: written since, so its `hidden` list is the reader's own choice; 3: the five
+ * sections, where the Options Lab and Momentum tabs are two entries each.
  */
-export const NAVIGATION_VERSION = 2;
+export const NAVIGATION_VERSION = 3;
 
 export interface NavigationPreferences {
-  hidden: Tab[];
-  order: Tab[];
+  hidden: NavEntryId[];
+  order: NavEntryId[];
 }
 
 /** The frozen engine's tabs (the Archived engine section) start hidden. */
@@ -79,7 +83,7 @@ export function normalizeNavigationPreferences(value: unknown): NavigationPrefer
   const storedHidden = Array.isArray(candidate.hidden) ? (candidate.hidden as unknown[]) : [];
   const order = storedOrder
     .map(mergedTab)
-    .filter((id): id is Tab => CONFIGURABLE_SET.has(id as Tab));
+    .filter((id): id is NavEntryId => CONFIGURABLE_SET.has(id as NavEntryId));
   const uniqueOrder = [...new Set(order)];
   CONFIGURABLE_IDS.forEach((id, index) => {
     if (uniqueOrder.includes(id)) return;
@@ -98,11 +102,17 @@ export function normalizeNavigationPreferences(value: unknown): NavigationPrefer
           return !sources?.includes(id as string) || sources.every((old) => hiddenIds.has(old));
         })
         .map(mergedTab)
-        .filter((id): id is Tab => CONFIGURABLE_SET.has(id as Tab)),
+        .filter((id): id is NavEntryId => CONFIGURABLE_SET.has(id as NavEntryId)),
     ),
   ];
   return { hidden, order: uniqueOrder };
 }
+
+/** Tab -> the entry version 3 split off it. */
+const SPLIT_TABS: ReadonlyArray<[Tab, NavEntryId]> = [
+  ['optionslab', 'today'],
+  ['momentum', 'momentumlab'],
+];
 
 /**
  * A stored value, brought up to NAVIGATION_VERSION and normalised.
@@ -112,6 +122,10 @@ export function normalizeNavigationPreferences(value: unknown): NavigationPrefer
  * Upgrading hides them once, and puts Live (which moved into the Options Lab section) after
  * Options Lab, where the old flat order had it before. A version-2 value is the reader's own
  * choice since the change, so an archived tab shown there again stays shown.
+ *
+ * Version 3 split the Options Lab and Momentum tabs into two entries each. Hiding one of those
+ * tabs hid all its pages, so both its entries start hidden. Live (now Replay) closes the Research
+ * section, unless the reader had moved it away from Options Lab.
  */
 export function migrateNavigationPreferences(value: unknown): NavigationPreferences {
   const preferences = normalizeNavigationPreferences(value);
@@ -119,12 +133,20 @@ export function migrateNavigationPreferences(value: unknown): NavigationPreferen
     value && typeof value === 'object' ? (value as { version?: unknown }).version : undefined;
   if (typeof version === 'number' && version >= NAVIGATION_VERSION) return preferences;
 
-  const order: Tab[] = preferences.order.filter((id) => id !== 'live');
-  order.splice(order.indexOf('optionslab') + 1, 0, 'live');
-  return normalizeNavigationPreferences({
-    hidden: [...preferences.hidden, ...ARCHIVED_TABS],
-    order,
-  });
+  const hidden = [...preferences.hidden];
+  for (const [tab, added] of SPLIT_TABS) if (hidden.includes(tab)) hidden.push(added);
+
+  const beforeArchive = typeof version !== 'number' || version < 2;
+  if (beforeArchive) hidden.push(...ARCHIVED_TABS);
+
+  const { order } = preferences;
+  // `today` and `momentumlab` are new here, so compare the order without them.
+  const stored: NavEntryId[] = order.filter((id) => id !== 'today' && id !== 'momentumlab');
+  const liveUnmoved = stored.indexOf('live') === stored.indexOf('optionslab') + 1;
+  if (!beforeArchive && !liveUnmoved) return normalizeNavigationPreferences({ hidden, order });
+  const rest: NavEntryId[] = order.filter((id) => id !== 'live');
+  rest.splice(rest.indexOf('commoditylab') + 1, 0, 'live');
+  return normalizeNavigationPreferences({ hidden, order: rest });
 }
 
 export function loadNavigationPreferences(): NavigationPreferences {
@@ -151,27 +173,25 @@ const NAV_POSITION = new Map(
 );
 
 /**
- * The sections and tabs the sidebar draws. A hidden tab is left out unless it is `activeTab`
+ * The sections and entries the sidebar draws. A hidden one is left out unless it is `active`
  * (an archived screen opened by its link), so the reader still sees where they are. The pinned
  * tabs (Settings, then the Guide) close their section.
  */
 export function visibleNavigationGroups(
   preferences: NavigationPreferences,
-  activeTab?: Tab,
+  active?: NavEntryId,
 ): NavGroup[] {
   const rank = new Map(preferences.order.map((id, index) => [id, index]));
   const hidden = new Set(preferences.hidden);
   // [pinned last, then the stored rank, or for a pinned tab its place in NAV_GROUPS]
-  const key = (id: Tab): [number, number] =>
+  const key = (id: NavEntryId): [number, number] =>
     PINNED_TABS.includes(id)
       ? [1, NAV_POSITION.get(id) ?? 0]
       : [0, rank.get(id) ?? Number.MAX_SAFE_INTEGER];
   return NAV_GROUPS.map((group) => ({
     ...group,
     items: [...group.items]
-      .filter(
-        (item) => PINNED_TABS.includes(item.id) || !hidden.has(item.id) || item.id === activeTab,
-      )
+      .filter((item) => PINNED_TABS.includes(item.id) || !hidden.has(item.id) || item.id === active)
       .sort((a, b) => {
         const [pa, ra] = key(a.id);
         const [pb, rb] = key(b.id);
@@ -180,14 +200,32 @@ export function visibleNavigationGroups(
   })).filter((group) => group.items.length > 0);
 }
 
-export function moveTabBefore(order: Tab[], dragged: Tab, target: Tab): Tab[] {
+export function moveTabBefore(
+  order: NavEntryId[],
+  dragged: NavEntryId,
+  target: NavEntryId,
+): NavEntryId[] {
   if (dragged === target || !order.includes(dragged) || !order.includes(target)) return order;
   const next = order.filter((id) => id !== dragged);
   next.splice(next.indexOf(target), 0, dragged);
   return next;
 }
 
-export function firstVisibleTab(preferences: NavigationPreferences): Tab {
+/** The entry "/" opens, and where a hidden page sends its visitor. */
+export function firstVisibleEntry(preferences: NavigationPreferences): NavEntry {
   const hidden = new Set(preferences.hidden);
-  return preferences.order.find((id) => !hidden.has(id)) ?? 'settings';
+  const id = preferences.order.find((candidate) => !hidden.has(candidate)) ?? 'settings';
+  const entry = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === id);
+  if (!entry) throw new Error(`No such navigation entry: ${id}`);
+  return entry;
+}
+
+/** True when the page a route shows belongs to an entry the reader has hidden. */
+export function isRouteHidden(
+  preferences: NavigationPreferences,
+  tab: Tab,
+  rest: readonly string[] = [],
+): boolean {
+  const entry = navEntryFor(tab, rest);
+  return entry !== undefined && preferences.hidden.includes(entry.id);
 }

@@ -112,7 +112,7 @@ async function installStandardMocks(
 // Checklist: sidebar navigation renders the correct view — @functional
 // ---------------------------------------------------------------------------
 
-test('Switching between Live / Trades / P&L / Billing via the sidebar renders the right view @functional', async ({
+test('Switching between Replay / Trades / P&L / Billing via the sidebar renders the right view @functional', async ({
   page,
 }) => {
   await installStandardMocks(page);
@@ -123,12 +123,12 @@ test('Switching between Live / Trades / P&L / Billing via the sidebar renders th
   await expect(viewTitle(page)).toHaveText('Overview');
   await expect(sidebarLink(page, 'Overview')).toHaveAttribute('aria-current', 'page');
 
-  // Switch to Live.
-  await sidebarLink(page, 'Live').click();
+  // Switch to Replay.
+  await sidebarLink(page, 'Replay').click();
   await expect(page).toHaveURL(/\/live$/);
-  await expect(viewTitle(page)).toHaveText('Live');
+  await expect(viewTitle(page)).toHaveText('Replay');
   await expect(page.getByRole('radiogroup', { name: 'Index' })).toBeVisible();
-  await expect(sidebarLink(page, 'Live')).toHaveAttribute('aria-current', 'page');
+  await expect(sidebarLink(page, 'Replay')).toHaveAttribute('aria-current', 'page');
   await expect(sidebarLink(page, 'Overview')).not.toHaveAttribute('aria-current', 'page');
 
   // Switch to Trades.
@@ -155,8 +155,8 @@ test('Switching between Live / Trades / P&L / Billing via the sidebar renders th
   await expect(page.getByRole('heading', { name: /P&L Summary/i })).not.toBeVisible();
   await expect(sidebarLink(page, 'Billing')).toHaveAttribute('aria-current', 'page');
 
-  // Switch back to Live.
-  await sidebarLink(page, 'Live').click();
+  // Switch back to Replay.
+  await sidebarLink(page, 'Replay').click();
   await expect(page).toHaveURL(/\/live$/);
   await expect(page.getByRole('radiogroup', { name: 'Index' })).toBeVisible();
 });
@@ -181,8 +181,8 @@ test('All three wired views show an error or unavailable state when the backend 
 
   await page.goto('/');
 
-  // --- Live view ---
-  await sidebarLink(page, 'Live').click();
+  // --- Replay view ---
+  await sidebarLink(page, 'Replay').click();
   await expect(page).toHaveURL(/\/live$/);
   // No white-screen / crash: the controls render and the replay says it could not load.
   await expect(page.getByRole('radiogroup', { name: 'Index' })).toBeVisible();
@@ -231,7 +231,7 @@ test('Header persists on every view and the payment test-mode banner shows only 
   const banner = page.getByText(/Payment test mode: checkouts use Razorpay test keys/);
   await expect(header).toBeVisible();
 
-  for (const view of ['Trades', 'P&L', 'Billing', 'Live']) {
+  for (const view of ['Trades', 'P&L', 'Billing', 'Replay']) {
     await sidebarLink(page, view).click();
     // Header must remain visible after every switch, titled for the view.
     await expect(header).toBeVisible();

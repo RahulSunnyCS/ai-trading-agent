@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { useMeta } from '../hooks/useMeta';
 import { EMPTY, formatInt } from '../lib/format';
-import type { NavigationPreferences } from '../store/navigation';
+import { type NavigationPreferences, isRouteHidden } from '../store/navigation';
 import {
   DATE_RANGE_YEAR_CHOICES,
   type Density,
@@ -18,7 +18,7 @@ import { AutomationSettingsCard } from './settings/AutomationSettingsCard';
 import { NavigationSection } from './settings/NavigationSection';
 import { SchedulerNotificationsCard } from './settings/SchedulerNotificationsCard';
 import { SettingRow, SettingSwitch } from './settings/SettingSwitch';
-import { NAV_GROUPS, type Tab } from './shell/nav';
+import { NAV_TABS, type Tab } from './shell/nav';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card, CardHeader } from './ui/Card';
@@ -86,12 +86,9 @@ function DefaultsSection({ preferences }: { preferences: NavigationPreferences }
   const defaults = useSettingsStore((state) => state.defaults);
   const setDefaults = useSettingsStore((state) => state.setDefaults);
 
-  const hidden = new Set(preferences.hidden);
-  const rank = new Map(preferences.order.map((id, index) => [id, index]));
-  const landingOptions = NAV_GROUPS.flatMap((group) => group.items)
-    .filter((item) => item.id !== 'settings')
-    .filter((item) => !hidden.has(item.id) || item.id === defaults.landingTab)
-    .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+  const landingOptions = NAV_TABS.filter((item) => item.id !== 'settings').filter(
+    (item) => !isRouteHidden(preferences, item.id) || item.id === defaults.landingTab,
+  );
 
   return (
     <Card>
@@ -118,7 +115,7 @@ function DefaultsSection({ preferences }: { preferences: NavigationPreferences }
             <option value={APP_DEFAULT}>App default</option>
             {landingOptions.map((item) => (
               <option key={item.id} value={item.id}>
-                {hidden.has(item.id) ? `${item.label} (hidden)` : item.label}
+                {isRouteHidden(preferences, item.id) ? `${item.label} (hidden)` : item.label}
               </option>
             ))}
           </Select>

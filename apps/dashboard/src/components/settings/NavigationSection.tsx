@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 import { formatInt } from '../../lib/format';
 import type { NavigationPreferences } from '../../store/navigation';
 import { DEFAULT_NAVIGATION_PREFERENCES, moveTabBefore } from '../../store/navigation';
-import { NAV_GROUPS, PINNED_TABS, type Tab } from '../shell/nav';
+import { NAV_GROUPS, type NavEntryId, PINNED_TABS } from '../shell/nav';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 
@@ -19,18 +19,18 @@ export function NavigationSection({
   preferences: NavigationPreferences;
   onChange: (preferences: NavigationPreferences) => void;
 }) {
-  const [dragging, setDragging] = useState<Tab | null>(null);
+  const [dragging, setDragging] = useState<NavEntryId | null>(null);
   const hidden = new Set(preferences.hidden);
   const rank = new Map(preferences.order.map((id, index) => [id, index]));
 
-  function toggleVisibility(tab: Tab): void {
+  function toggleVisibility(tab: NavEntryId): void {
     const nextHidden = hidden.has(tab)
       ? preferences.hidden.filter((id) => id !== tab)
       : [...preferences.hidden, tab];
     onChange({ ...preferences, hidden: nextHidden });
   }
 
-  function reorder(groupTabs: Tab[], tab: Tab, direction: -1 | 1): void {
+  function reorder(groupTabs: NavEntryId[], tab: NavEntryId, direction: -1 | 1): void {
     const index = groupTabs.indexOf(tab);
     const swapWith = groupTabs[index + direction];
     if (!swapWith) return;
@@ -45,7 +45,7 @@ export function NavigationSection({
     onChange({ ...preferences, order: next });
   }
 
-  function dropBefore(event: DragEvent, target: Tab, groupTabs: Tab[]): void {
+  function dropBefore(event: DragEvent, target: NavEntryId, groupTabs: NavEntryId[]): void {
     event.preventDefault();
     if (!dragging || !groupTabs.includes(dragging)) return;
     onChange({ ...preferences, order: moveTabBefore(preferences.order, dragging, target) });

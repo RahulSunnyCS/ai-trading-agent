@@ -4,7 +4,8 @@ import { ARCHIVED_TABS } from '../components/shell/nav';
 import {
   DEFAULT_NAVIGATION_PREFERENCES,
   NAVIGATION_VERSION,
-  firstVisibleTab,
+  firstVisibleEntry,
+  isRouteHidden,
   migrateNavigationPreferences,
   moveTabBefore,
   normalizeNavigationPreferences,
@@ -34,12 +35,12 @@ describe('navigation preferences', () => {
     expect(result.order.indexOf('momentum')).toBeLessThan(result.order.indexOf('live'));
     expect(result.order).toHaveLength(DEFAULT_NAVIGATION_PREFERENCES.order.length);
     // A tab the value lacks goes after the tab before it in the default order.
-    expect(result.order.indexOf('tradebook')).toBe(result.order.indexOf('momentum') + 1);
+    expect(result.order.indexOf('optionslab')).toBe(result.order.indexOf('momentum') + 1);
     expect(new Set(result.order)).toEqual(new Set(DEFAULT_NAVIGATION_PREFERENCES.order));
     expect(result.order).toContain('brokerLogins');
   });
 
-  it('keeps Settings and the Guide visible and pinned at the end of Operations', () => {
+  it('keeps Settings and the Guide visible and pinned at the end of Ops', () => {
     const groups = visibleNavigationGroups({
       ...DEFAULT_NAVIGATION_PREFERENCES,
       hidden: ['live', 'jobs'],
@@ -48,7 +49,7 @@ describe('navigation preferences', () => {
 
     expect(ids).not.toContain('live');
     expect(ids).not.toContain('jobs');
-    expect(groups.find((group) => group.id === 'operations')?.items.map((i) => i.id)).toEqual([
+    expect(groups.find((group) => group.id === 'ops')?.items.map((i) => i.id)).toEqual([
       'brokerLogins',
       'settings',
       'guide',
@@ -62,9 +63,9 @@ describe('navigation preferences', () => {
     });
     expect(preferences.hidden).toEqual([]);
     expect(preferences.order as string[]).not.toContain('guide');
-    const operations = visibleNavigationGroups(preferences).find((g) => g.id === 'operations');
-    expect(operations?.items.at(-1)?.id).toBe('guide');
-    expect(operations?.items.at(-2)?.id).toBe('settings');
+    const ops = visibleNavigationGroups(preferences).find((g) => g.id === 'ops');
+    expect(ops?.items.at(-1)?.id).toBe('guide');
+    expect(ops?.items.at(-2)?.id).toBe('settings');
   });
 
   it('reorders a tab before its drop target', () => {
@@ -77,21 +78,23 @@ describe('navigation preferences', () => {
 
   it('falls back to Settings if every optional tab is hidden', () => {
     expect(
-      firstVisibleTab({
+      firstVisibleEntry({
         order: DEFAULT_NAVIGATION_PREFERENCES.order,
         hidden: DEFAULT_NAVIGATION_PREFERENCES.order,
-      }),
+      }).id,
     ).toBe('settings');
   });
 
   it('defaults to the daily sections first and the Archived engine hidden', () => {
     expect(DEFAULT_NAVIGATION_PREFERENCES.order).toEqual([
       'overview',
-      'optionslab',
-      'live',
-      'commoditylab',
-      'momentum',
+      'today',
       'tradebook',
+      'momentum',
+      'optionslab',
+      'momentumlab',
+      'commoditylab',
+      'live',
       'jobs',
       'brokerLogins',
       'trades',
@@ -111,12 +114,11 @@ describe('navigation preferences', () => {
       'pricing',
     ]);
     expect(groupIds(DEFAULT_NAVIGATION_PREFERENCES)).toEqual([
-      ['overview', ['overview']],
-      ['optionslab', ['optionslab', 'live']],
-      ['commoditylab', ['commoditylab']],
+      ['today', ['overview', 'today']],
+      ['review', ['tradebook']],
       ['momentum', ['momentum']],
-      ['tradebook', ['tradebook']],
-      ['operations', ['jobs', 'brokerLogins', 'settings', 'guide']],
+      ['research', ['optionslab', 'momentumlab', 'commoditylab', 'live']],
+      ['ops', ['jobs', 'brokerLogins', 'settings', 'guide']],
     ]);
   });
 
@@ -158,14 +160,15 @@ describe('navigation preferences', () => {
   });
 
   it('lands on Overview by default, and on the next tab in order when Overview is hidden', () => {
-    expect(firstVisibleTab(DEFAULT_NAVIGATION_PREFERENCES)).toBe('overview');
+    expect(firstVisibleEntry(DEFAULT_NAVIGATION_PREFERENCES).id).toBe('overview');
     const hidden = normalizeNavigationPreferences({
       hidden: ['overview'],
-      order: DEFAULT_NAVIGATION_PREFERENCES.order.filter((id) => id !== 'optionslab'),
+      order: DEFAULT_NAVIGATION_PREFERENCES.order.filter((id) => id !== 'today'),
     });
     expect(hidden.hidden).toEqual(['overview']);
-    expect(hidden.order.slice(0, 3)).toEqual(['overview', 'optionslab', 'live']);
-    expect(firstVisibleTab(hidden)).toBe('optionslab');
+    expect(hidden.order.slice(0, 2)).toEqual(['overview', 'today']);
+    // Today's picks is one page of the Options Lab tab.
+    expect(firstVisibleEntry(hidden)).toMatchObject({ tab: 'optionslab', segments: ['rotation'] });
   });
 
   it('keeps a stored position for Overview once the value has one', () => {
@@ -177,7 +180,7 @@ describe('navigation preferences', () => {
       ],
     });
     expect(moved.order.at(-1)).toBe('overview');
-    expect(moved.order[0]).toBe('optionslab');
+    expect(moved.order[0]).toBe('today');
   });
 
   it('places a tab missing from the middle of a stored order after its default neighbour', () => {
@@ -193,13 +196,7 @@ describe('navigation preferences', () => {
       ...DEFAULT_NAVIGATION_PREFERENCES,
       hidden: [...ARCHIVED_TABS, 'tradebook'],
     });
-    expect(groups.map((group) => group.id)).toEqual([
-      'overview',
-      'optionslab',
-      'commoditylab',
-      'momentum',
-      'operations',
-    ]);
+    expect(groups.map((group) => group.id)).toEqual(['today', 'momentum', 'research', 'ops']);
   });
 
   // Backfill and Replay became the two sections of Coverage (BL-013 Phase 8).
@@ -271,10 +268,10 @@ describe('navigation preferences', () => {
       const migrated = migrateNavigationPreferences(OLD_DEFAULTS);
       expect(new Set(migrated.hidden)).toEqual(new Set(ARCHIVED_TABS));
       expect(groupIds(migrated)).toEqual(groupIds(DEFAULT_NAVIGATION_PREFERENCES));
-      expect(firstVisibleTab(migrated)).toBe('overview');
+      expect(firstVisibleEntry(migrated).id).toBe('overview');
     });
 
-    it('moves Live after Options Lab, keeps the reader’s own hidden tabs and drags', () => {
+    it('closes Research with Live, keeps the reader’s own hidden tabs and drags', () => {
       const migrated = migrateNavigationPreferences({
         hidden: ['momentum', 'backfill', 'replay'],
         order: ['pnl', 'live', 'trades', 'optionslab', 'brokerLogins', 'jobs'],
@@ -282,11 +279,13 @@ describe('navigation preferences', () => {
       expect(migrated.hidden).toEqual(
         expect.arrayContaining(['momentum', 'coverage', ...ARCHIVED_TABS]),
       );
-      expect(migrated.order.indexOf('live')).toBe(migrated.order.indexOf('optionslab') + 1);
-      // Broker logins dragged above Jobs stays above it in the Operations section.
+      expect(migrated.order.indexOf('live')).toBe(migrated.order.indexOf('commoditylab') + 1);
+      // Hiding the Momentum tab hid its research pages too.
+      expect(migrated.hidden).toContain('momentumlab');
+      // Broker logins dragged above Jobs stays above it in the Ops section.
       expect(
         visibleNavigationGroups(migrated)
-          .find((g) => g.id === 'operations')
+          .find((g) => g.id === 'ops')
           ?.items.map((i) => i.id),
       ).toEqual(['brokerLogins', 'jobs', 'settings', 'guide']);
     });
@@ -316,6 +315,65 @@ describe('navigation preferences', () => {
     it('treats an unreadable value as an old one and still hides the archive', () => {
       expect(migrateNavigationPreferences(null)).toEqual(DEFAULT_NAVIGATION_PREFERENCES);
       expect(migrateNavigationPreferences({ version: 'two' }).hidden).toEqual([...ARCHIVED_TABS]);
+    });
+  });
+
+  // Version 3: five sections, and the Options Lab and Momentum tabs as two entries each.
+  describe('the version 3 migration (five sections)', () => {
+    /** What version 2 saved for a browser that kept its defaults. */
+    const V2_DEFAULTS = {
+      version: 2,
+      hidden: [...ARCHIVED_TABS],
+      order: [
+        'overview',
+        'optionslab',
+        'live',
+        'commoditylab',
+        'momentum',
+        'tradebook',
+        'jobs',
+        'brokerLogins',
+        ...ARCHIVED_TABS,
+      ],
+    };
+
+    it('gives a browser with the version 2 defaults the new sections', () => {
+      const migrated = migrateNavigationPreferences(V2_DEFAULTS);
+      expect(groupIds(migrated)).toEqual(groupIds(DEFAULT_NAVIGATION_PREFERENCES));
+      expect(migrateNavigationPreferences({ version: NAVIGATION_VERSION, ...migrated })).toEqual(
+        migrated,
+      );
+    });
+
+    it('hides both halves of a tab that was hidden', () => {
+      const { hidden } = migrateNavigationPreferences({
+        ...V2_DEFAULTS,
+        hidden: [...ARCHIVED_TABS, 'optionslab', 'momentum'],
+      });
+      expect(hidden).toEqual(
+        expect.arrayContaining(['optionslab', 'today', 'momentum', 'momentumlab']),
+      );
+    });
+
+    it('keeps an archived tab shown in version 2, and a Live the reader had moved', () => {
+      const migrated = migrateNavigationPreferences({
+        version: 2,
+        hidden: ARCHIVED_TABS.filter((id) => id !== 'trades'),
+        order: ['overview', 'live', 'optionslab', 'commoditylab', 'momentum'],
+      });
+      expect(migrated.hidden).not.toContain('trades');
+      expect(migrated.order.indexOf('live')).toBeLessThan(migrated.order.indexOf('optionslab'));
+    });
+
+    it('hides a page by the entry that owns it, not by its tab', () => {
+      const researchHidden = normalizeNavigationPreferences({
+        hidden: ['optionslab', 'momentumlab'],
+      });
+      expect(isRouteHidden(researchHidden, 'optionslab', ['matrix'])).toBe(true);
+      expect(isRouteHidden(researchHidden, 'optionslab', ['rotation'])).toBe(false);
+      expect(isRouteHidden(researchHidden, 'optionslab')).toBe(false);
+      expect(isRouteHidden(researchHidden, 'momentum', ['backtest'])).toBe(true);
+      expect(isRouteHidden(researchHidden, 'momentum', ['week'])).toBe(false);
     });
   });
 });

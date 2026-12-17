@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAV_GROUPS } from '../../components/shell/nav';
+import { NAV_TABS, type Tab, navItem } from '../../components/shell/nav';
 import {
   COVERAGE_DEFAULT_SECTION,
   COVERAGE_SECTIONS,
@@ -141,7 +141,7 @@ describe('routes', () => {
   });
 
   it('retires the backtest tab: it is no longer a tab id of its own', () => {
-    const ids = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.id)) as string[];
+    const ids = NAV_TABS.map((item) => item.id) as string[];
     expect(ids).not.toContain('backtest');
     expect(parsePath('/backtest').tab).toBe('optionslab');
   });
@@ -173,17 +173,14 @@ describe('routes', () => {
   });
 
   it('nested nav links are exactly the sub-routes the views accept', () => {
-    const children = (id: string) =>
-      NAV_GROUPS.flatMap((group) => group.items)
-        .find((item) => item.id === id)
-        ?.children?.map((child) => child.segment);
+    const children = (id: Tab) => navItem(id)?.children?.map((child) => child.segment);
     expect(children('optionslab')).toEqual([...OPTIONS_LAB_SECTIONS]);
     expect(children('momentum')).toEqual([...MOMENTUM_SECTIONS]);
     expect(children('coverage')).toEqual([...COVERAGE_SECTIONS]);
   });
 
   it('retires the backfill and replay tab ids into Coverage, opening Backfill by default', () => {
-    const ids = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.id)) as string[];
+    const ids = NAV_TABS.map((item) => item.id) as string[];
     expect(ids).not.toContain('backfill');
     expect(ids).not.toContain('replay');
     expect(COVERAGE_DEFAULT_SECTION).toBe('backfill');

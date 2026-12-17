@@ -8,7 +8,7 @@ Personal preferences for this browser, what the daily automation does on AlgoTes
 |---|---|
 | Appearance | Light or dark theme, and density (how compact tables and cards are). |
 | Defaults | The landing tab, the Momentum dataset that opens first, and the default backtest period. |
-| Navigation | Show, hide and reorder sidebar tabs, section by section. Settings and this Guide cannot be hidden. The last section, **Archived engine** (Trades, P&L, Personalities, Regimes, Coverage, Billing), starts hidden; show any of them here. **Reset** puts the default back, archive hidden. |
+| Navigation | Show, hide and reorder sidebar tabs, section by section. Today's picks and Options Lab are two entries, as are Momentum and Momentum Lab, so the research can be hidden and the daily pages kept. Settings and this Guide cannot be hidden. The last section, **Archived engine** (Trades, P&L, Personalities, Regimes, Coverage, Billing), starts hidden; show any of them here. **Reset** puts the default back, archive hidden. |
 | Browser alerts | A warning in the dashboard before the Fyers token expires. |
 | Automation | What the daily jobs do (below). |
 | Telegram alerts | One level per message type: **On**, **Failures only** (its problems are sent, its routine "it worked" reports are not) or **Off**. Every message has a line here: broker logins, Quantiply, the 09:16 pick, the 16:00 result, the momentum messages, the options evening summary, the morning summary, the trade monitor, scheduler failures, missed runs and recoveries, the digest and the backup. Defaults: the momentum preview and "recovered" off; the momentum journal check, live-rules status, options evening summary and the 15:40 Quantiply switch-off failures only; the rest on. The -₹8,000 loss alert and a live-money rule that is hit always send. |
@@ -19,9 +19,9 @@ Personal preferences for this browser, what the daily automation does on AlgoTes
 > The Archived engine holds the paused paper-trading engine's screens and the two that read its
 > server (Coverage, Billing). They are kept, not developed, and fail with an error while that
 > server is not running. A hidden archived screen still opens by its link (for example `/trades`),
-> and the sidebar then shows it while you are on it. The sidebar's other sections are Overview,
-> Options Lab (with Live, the replay of a collected day), Momentum, Trade book and Operations
-> (Jobs, Broker logins, Settings and this Guide).
+> and the sidebar then shows it while you are on it. The sidebar's other sections are Today (Overview
+> and Today's picks), Review (Trade book), Momentum (This week and Journal), Research (Options Lab,
+> Momentum Lab, Commodity Lab and Replay) and Ops (Jobs, Broker logins, Settings and this Guide).
 
 ## Automation
 

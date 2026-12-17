@@ -28,14 +28,23 @@ import { DataSourceBanner } from './components/shell/DataSourceBanner';
 import { Sidebar } from './components/shell/Sidebar';
 import { TokenBanner } from './components/shell/TokenBanner';
 import { Topbar } from './components/shell/Topbar';
-import { ARCHIVED_TABS, type Tab, activeNavChild, navItem, tabLabel } from './components/shell/nav';
+import {
+  ARCHIVED_TABS,
+  type NavEntryId,
+  type Tab,
+  activeNavChild,
+  navEntryFor,
+  navEntryRest,
+  navItem,
+} from './components/shell/nav';
 import { PENDING_BY_TAB } from './components/shell/pending';
 import { Toaster } from './components/ui/Toast';
 import { hydrateMomentumAlertsFromStorage } from './store/momentumAlerts';
 import {
   DEFAULT_NAVIGATION_PREFERENCES,
   type NavigationPreferences,
-  firstVisibleTab,
+  firstVisibleEntry,
+  isRouteHidden,
   loadNavigationPreferences,
   normalizeNavigationPreferences,
   saveNavigationPreferences,
@@ -45,8 +54,9 @@ import { getLandingTab, hydrateSettingsFromStorage } from './store/settings';
 import { hydrateThemeFromStorage } from './store/theme';
 
 /** One-line subtitle shown under each view's title in the top bar. */
-const SUBTITLES: Record<Tab, string> = {
+const SUBTITLES: Record<NavEntryId, string> = {
   overview: 'The morning board: rotation, Momentum, the trade book, jobs, logins and data',
+  today: "Today's rotation picks, the Live board, and how the lists have done so far",
   live: 'Spot, VIX and two straddles minute by minute; a replay of a collected day',
   trades: 'Simulated paper-trade log',
   personalities: 'The 10 decision engines and their configs',
@@ -58,7 +68,8 @@ const SUBTITLES: Record<Tab, string> = {
     'Build, backtest and track option strategies: leg-wise on 1-minute Fyers data, or the YAML engine',
   commoditylab:
     'MCX gold, silver, crude oil and natural gas options: the gold and silver Dir paper tests, the sweep verdict and the collected data',
-  momentum: 'Weekly rotation research across ETFs, stocks and categories',
+  momentum: "This week's orders, the live-money rules and the journal",
+  momentumlab: 'Weekly rotation research across ETFs, stocks and categories',
   tradebook: "The real P&L from the brokers' contract notes: F&O, trades, money and Momentum",
   brokerLogins: 'Connect and manage the market-data brokers used across the dashboard',
   pricing: 'Your credits, payment mode and plans',
@@ -128,6 +139,8 @@ export function App() {
   // (/optionslab is Today, the rotation page), so that segment is filled in.
   const activeItem = navItem(activeTab);
   const routeRest = tab ? rest : [];
+  // The sidebar entry the page belongs to names it in the top bar.
+  const activeEntry = navEntryFor(activeTab, routeRest);
   const defaultChild = activeItem ? activeNavChild(activeItem, routeRest)?.segment : undefined;
   const helpRest = routeRest.length || !defaultChild ? routeRest : [defaultChild];
   const setActiveTab = (next: Tab, ...nextRest: string[]) => navigate(next, ...nextRest);
@@ -172,23 +185,21 @@ export function App() {
   // to be "/#momentum-cfg=…", keeps its hash and opens Momentum). A tab the user has hidden
   // falls back to the first visible one.
   useEffect(() => {
+    const first = firstVisibleEntry(navigationPreferences);
     if (!tab) {
       if (window.location.hash.startsWith('#momentum-cfg=')) {
         window.location.replace(`/momentum/backtest${window.location.hash}`);
       } else {
         // Settings › Defaults › Landing tab, unless that tab has since been hidden.
         const landing = getLandingTab();
-        replace(
-          landing && !navigationPreferences.hidden.includes(landing)
-            ? landing
-            : firstVisibleTab(navigationPreferences),
-        );
+        if (landing && !isRouteHidden(navigationPreferences, landing)) replace(landing);
+        else replace(first.tab, ...navEntryRest(first));
       }
-    } else if (navigationPreferences.hidden.includes(tab) && !ARCHIVED_TABS.includes(tab)) {
+    } else if (isRouteHidden(navigationPreferences, tab, rest) && !ARCHIVED_TABS.includes(tab)) {
       // An archived screen is hidden from the sidebar, not disabled: its link still opens it.
-      replace(firstVisibleTab(navigationPreferences));
+      replace(first.tab, ...navEntryRest(first));
     }
-  }, [tab, navigationPreferences, replace]);
+  }, [tab, rest, navigationPreferences, replace]);
 
   function updateNavigationPreferences(nextValue: NavigationPreferences): void {
     const next = normalizeNavigationPreferences(nextValue);
@@ -247,8 +258,8 @@ export function App() {
       {/* Main column */}
       <div className={analytics ? 'lg:pl-16' : 'lg:pl-64'}>
         <Topbar
-          title={tabLabel(activeTab)}
-          subtitle={SUBTITLES[activeTab]}
+          title={activeEntry?.label ?? ''}
+          subtitle={activeEntry ? SUBTITLES[activeEntry.id] : ''}
           pending={PENDING_BY_TAB[activeTab]}
           onOpenMenu={() => setMenuOpen(true)}
           help={activeTab === 'guide' ? null : <GuideLink tab={activeTab} rest={helpRest} />}
@@ -272,6 +283,7 @@ export function App() {
 
       <BottomBar
         activeTab={activeTab}
+        activeRest={routeRest}
         onSelect={setActiveTab}
         preferences={navigationPreferences}
         onOpenMenu={() => setMenuOpen(true)}
