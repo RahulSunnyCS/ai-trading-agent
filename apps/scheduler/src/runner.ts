@@ -95,7 +95,7 @@ function withGroups<T>(groups: readonly string[], fn: () => Promise<T>): Promise
 
 /**
  * Wait while another process (e.g. `jobs run` next to the running scheduler)
- * has a job of the same group in flight. Gives up after the job's own timeout.
+ * has a job of the same group in flight. Gives up after the job's own timeout, or `waitMinutes`.
  */
 async function waitForGroup(
   job: Job,
@@ -108,10 +108,11 @@ async function waitForGroup(
    * for any run that holds the group (a chain step, which meets a newer holder too).
    */
   olderOnly = true,
+  waitMinutes: number = job.timeoutMinutes,
 ): Promise<string | null> {
   if (groups.length === 0) return null;
   const jobs = ctx.jobs ?? JOBS;
-  const deadline = now().getTime() + job.timeoutMinutes * 60_000;
+  const deadline = now().getTime() + waitMinutes * 60_000;
   for (;;) {
     ctx.history.reapDead(now());
     const busy = new Map<number, string>();
@@ -166,11 +167,11 @@ export function runJob(
      * A chain step's group: in-process first, then other processes' open rows. Null = held now. The
      * chain lets it go after the last step that needs it (`release`), not at its end.
      */
-    const acquire = async (group: string): Promise<string | null> => {
+    const acquire = async (group: string, waitMinutes?: number): Promise<string | null> => {
       if (held.has(group)) return null;
       held.set(group, await acquireGroup(group));
       ctx.history.holdRunGroup(runId, group);
-      const blocked = await waitForGroup(job, [group], runId, ctx, now, false);
+      const blocked = await waitForGroup(job, [group], runId, ctx, now, false, waitMinutes);
       if (blocked) release(group);
       return blocked;
     };
@@ -229,6 +230,7 @@ export function runJob(
           only: options.only,
           acquire,
           release,
+          day: istDay(scheduledFor ?? now()),
         });
         writeSync(logFd, `=== exit ${chained.code}\n`);
         ctx.history.finish(runId, chained.code, 1, now(), chained.error);

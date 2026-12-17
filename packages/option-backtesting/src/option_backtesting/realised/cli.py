@@ -1,7 +1,8 @@
 """`obt realised …` (BL-168 Phase 4): the contract-notes store read as the owner's sheet.
 
 summary | days | months | trips | day D | margin: read-only, `--json` for the page's exact answer;
-capital: the 15:50 reading (scheduler `contract-notes-capital`), the one command that writes."""
+capital: the reading after the close (the `contract-notes-capital` step of `evening`), the one
+command that writes."""
 
 from __future__ import annotations
 
