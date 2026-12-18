@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from option_backtesting.api import rotation_beats_routes as routes
 from option_backtesting.api.app import create_app
-from option_backtesting.rotation import beats, candles, warm
+from option_backtesting.rotation import beats, candles, journal, store, warm
 
 WIDE = [f"N_wide_{h}" for h in ("0917", "0920", "0925", "0930", "0935", "0940")]
 DIR = [f"N_dir_{h}" for h in ("0917", "0920", "0925", "0930")]
@@ -117,6 +117,19 @@ def test_a_late_journal_entry_is_left_out_as_the_registered_read_out_does(world,
     d = beats.daily(None, "t1", days[0], days[-1], runs=20)
     assert days[-1] not in d["days"]
     assert d["left_out"][days[-1].isoformat()] == "recorded after the 09:16 entry"
+
+
+def test_late_days_are_read_from_each_books_own_journal(tmp_path):
+    """Reads real journals: every other test here stubs `_late_days`, which hid a crash in it."""
+    for track, late in ((None, "2026-11-12"), ("t1", "2026-11-13")):
+        for day in ("2026-11-11", "2026-11-12", "2026-11-13"):
+            journal.append(
+                store.journal_path(tmp_path, track),
+                {"day": day, "before_first_entry": day != late, "lists": {}},
+            )
+    assert beats._late_days(tmp_path, "core") == {date(2026, 11, 12)}
+    assert beats._late_days(tmp_path, "t1") == {date(2026, 11, 13)}
+    assert beats._late_days(tmp_path, "base") == set()
 
 
 def test_same_answer_twice(world):
