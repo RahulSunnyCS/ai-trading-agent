@@ -174,8 +174,8 @@ export interface Job {
   catchUpHours: number;
   /**
    * The hours of a day, `[from, to]` IST, in which a catch-up may start; any time when omitted. For
-   * a long job that would hold its group into a more urgent one's time. The slot itself is not bound
-   * by it, and a slot still waiting when `catchUpHours` ends is reported missed.
+   * a long job that would hold its group into a more urgent one's time. The wait for
+   * its group ends with them too (the run then fails and alerts). The slot itself is not bound by it, and a slot still waiting when `catchUpHours` ends is reported missed.
    */
   catchUpBetween?: (day: string) => readonly [string, string];
   /** BL-234: when it must be done; see `Deadline`. */

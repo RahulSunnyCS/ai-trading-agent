@@ -187,7 +187,20 @@ export function runJob(
     let attempts = 0;
     try {
       mkdirSync(dir, { recursive: true });
-      const blocked = await waitForGroup(job, groups, runId, ctx, now);
+      // A catch-up bound to hours of the day (`catchUpBetween`) must also START in them, so the wait
+      // for its group ends with them: started later, it would run into the time it is kept out of.
+      const closes = trigger === 'catch-up' ? job.catchUpBetween?.(istDay(now()))[1] : undefined;
+      const closesAt = closes ? istAt(istDay(now()), closes).getTime() : null;
+      const waitMinutes =
+        closesAt === null
+          ? job.timeoutMinutes
+          : Math.min(job.timeoutMinutes, (closesAt - now().getTime()) / 60_000);
+      const busy = await waitForGroup(job, groups, runId, ctx, now, true, waitMinutes);
+      const blocked =
+        busy ??
+        (closesAt !== null && now().getTime() > closesAt
+          ? `its group was free only after ${closes} IST, too late to start today`
+          : null);
       if (blocked) {
         ctx.history.finish(runId, 1, 0, now(), blocked);
         return { runId, ok: false, exitCode: 1, attempts: 0, logPath, error: blocked };

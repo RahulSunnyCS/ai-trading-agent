@@ -309,4 +309,35 @@ describe('the catalog and the evening', () => {
       at('15:45', '2026-12-08').getTime(),
     );
   });
+
+  it('a caught-up backup that waits for the catalog past its hours does not start', async () => {
+    const holder = history.start('other', 'manual', null, '', at('10:00'));
+    let ms = at('10:25').getTime();
+    const now = () => {
+      ms += 60_000;
+      return new Date(ms);
+    };
+    const job = {
+      ...evening([]),
+      id: 'backup',
+      chain: undefined,
+      group: 'catalog',
+      steps: [['/bin/sh', '-c', `echo backup >> ${join(dir, 'ran')}`]],
+      timeoutMinutes: 120,
+      catchUpBetween: () => ['09:30', '10:30'] as const,
+    } as unknown as Job;
+    const jobs = [job, { ...job, id: 'other' }];
+    const result = await runJob(job, { ...ctx(at('10:25')), now, jobs }, 'catch-up', at('10:00'));
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('still busy with other');
+    expect(ms).toBeLessThan(at('10:45').getTime()); // not the two hours of its timeout
+    expect(ran()).toEqual([]);
+    // free again, but only after its hours
+    history.finish(holder, 0, 1, new Date(ms));
+    const late = await runJob(job, { ...ctx(at('11:00')), jobs }, 'catch-up', at('10:00'));
+    expect(late.error).toContain('too late to start today');
+    expect(ran()).toEqual([]);
+    // by hand it runs at any time
+    expect((await runJob(job, { ...ctx(at('11:00')), jobs }, 'manual')).ok).toBe(true);
+  });
 });
