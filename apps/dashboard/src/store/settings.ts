@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { NAV_GROUPS, type Tab } from '../components/shell/nav';
+import { NAV_TABS, type Tab } from '../components/shell/nav';
 
 /**
  * Dashboard settings that live only in this browser: table density, the defaults a fresh visit
@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 function knownTabs(): ReadonlySet<string> {
-  return new Set(NAV_GROUPS.flatMap((group) => group.items).map((item) => item.id));
+  return new Set(NAV_TABS.map((item) => item.id));
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
