@@ -33,3 +33,14 @@ def test_probe_flag_passes_an_accepted_token(monkeypatch):
     out = CliRunner().invoke(cli.app, ["token-status", "--probe"])
     assert out.exit_code == 0
     assert "Fyers accepts it" in out.output
+
+
+def test_probe_flag_does_not_claim_fyers_accepted_an_unasked_token(monkeypatch):
+    later = datetime.now(UTC) + timedelta(hours=5)
+    creds = fyers.Credentials("A-100", "t", "broker_tokens", later)
+    monkeypatch.setattr(fyers, "resolve_credentials", lambda: creds)
+    monkeypatch.setattr(fyers, "probe_token", lambda creds: "unknown")
+    out = CliRunner().invoke(cli.app, ["token-status", "--probe"])
+    assert out.exit_code == 0
+    assert "Fyers accepts it" not in out.output
+    assert "could not be asked" in out.output
