@@ -5773,6 +5773,26 @@ def _research_weekly_result(favorite: dict, target_week: pd.Timestamp):
     return RunResult(note, signal), None
 
 
+def _browser_redirect(url: str, message: str) -> HTMLResponse:
+    """Send the browser on to `url` with a page, not an HTTP redirect.
+
+    The hosted dashboard reaches this API through OpenNext's external-rewrite proxy, whose
+    fetch follows redirects itself: a 302 here was followed on the Worker, without the
+    person's Cloudflare Access sign-in, so the login start came back as Access's 403 page, and
+    a 302 to Fyers would have served Fyers' login page under the dashboard's address. A 200
+    page passes through untouched and the browser makes the hop itself. Local `next dev`
+    (http-proxy) passes either kind through, so this works there too."""
+    href = html.escape(url, quote=True)
+    target = json.dumps(url).replace("</", "<\\/")
+    return HTMLResponse(
+        "<!doctype html><meta charset=utf-8><title>Redirecting</title>"
+        f'<meta http-equiv="refresh" content="0;url={href}">'
+        f'<p>{html.escape(message)} <a href="{href}">Continue</a></p>'
+        f"<script>location.replace({target})</script>",
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Momentum backtest", docs_url="/api/docs")
     # Results are 0.4-2 MB of JSON that compresses ~4x; it matters once the dashboard reaches
@@ -5818,7 +5838,7 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/api/auth/fyers/start")
-    def local_fyers_start(handoff: str = "") -> RedirectResponse:
+    def local_fyers_start(handoff: str = "") -> HTMLResponse:
         load_repo_env()
         try:
             _app_id, _secret, redirect_uri = fyers._oauth_config()
@@ -5833,9 +5853,7 @@ def create_app() -> FastAPI:
             central_start = urllib.parse.urlunparse(
                 (callback.scheme, callback.netloc, "/api/auth/fyers/start", "", "handoff=1", "")
             )
-            return RedirectResponse(
-                central_start, status_code=302, headers={"Cache-Control": "no-store"}
-            )
+            return _browser_redirect(central_start, "Taking you to the Fyers login…")
         url, state = fyers.build_auth_url()
         now = datetime.now(IST)
         with _LOCAL_OAUTH_LOCK:
@@ -5843,7 +5861,7 @@ def create_app() -> FastAPI:
                 if expiry <= now:
                     del _LOCAL_OAUTH_STATES[old_state]
             _LOCAL_OAUTH_STATES[state] = now + timedelta(minutes=10)
-        return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
+        return _browser_redirect(url, "Taking you to the Fyers login…")
 
     @app.get("/callback")
     @app.get("/api/auth/fyers/callback")

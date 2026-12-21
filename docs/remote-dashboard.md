@@ -121,7 +121,10 @@ work from anywhere, a phone included:
 1. Fyers: set the app's redirect URL (myapi.fyers.in › your app) to
    `https://<dashboard-host>/api/auth/fyers/callback`, and `FYERS_REDIRECT_URI` in the repo `.env`
    to the same. A login started on the laptop's own dashboard then also finishes through the
-   hosted host (the start handoff sends it there), so it needs the tunnel up too.
+   hosted host (the start handoff sends it there), so it needs the tunnel up too. The Momentum
+   API answers the login start with a small page that moves the browser on, never a 302: the
+   hosted dashboard's proxy (OpenNext's fetch) follows a redirect itself, without your Access
+   sign-in, which showed Access's 403 "Forbidden" page.
 2. Kite: set the Kite Connect app's redirect URL (developers.kite.trade) to
    `https://<dashboard-host>/api/momentum/kite/callback`. `mbt kite login` goes the same way.
 3. `DASHBOARD_PUBLIC_URL=https://<dashboard-host>` in the repo `.env`: the login reminders
