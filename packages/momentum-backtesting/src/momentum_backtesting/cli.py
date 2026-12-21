@@ -75,13 +75,13 @@ def token_status(
         raise typer.Exit(1) from None
     expiry = f", expires {creds.expires_at:%Y-%m-%d %H:%M %Z}" if creds.expires_at else ""
     if probe:
-        verdict = token_verdict(
-            creds.source, creds.expires_at is not None, fyers.probe_token(creds)
-        )
+        answer = fyers.probe_token(creds)
+        verdict = token_verdict(creds.source, creds.expires_at is not None, answer)
         if verdict:
             typer.echo(f"not ready: {verdict}")
             raise typer.Exit(1)
-        typer.echo(f"ok: token from {creds.source}{expiry} (Fyers accepts it)")
+        said = "Fyers accepts it" if answer == "valid" else "Fyers could not be asked"
+        typer.echo(f"ok: token from {creds.source}{expiry} ({said})")
         return
     typer.echo(f"ok: token from {creds.source}{expiry}")
 

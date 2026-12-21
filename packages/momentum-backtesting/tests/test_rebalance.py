@@ -414,3 +414,29 @@ def test_fyers_probe_treats_a_gateway_403_as_unknown_not_rejected(monkeypatch):
 
     monkeypatch.setattr(fyers.urllib.request, "urlopen", unauthorized)
     assert fyers.probe_token(creds401) == "rejected"
+
+
+def test_fyers_probe_reads_the_verdict_in_a_400_answer(monkeypatch):
+    """2026-12-21: Fyers answers a dead token on /profile with HTTP 400 and its own JSON
+    verdict; the probe read that as 'unknown' and token-status said Fyers accepted it."""
+    import io
+    import urllib.error
+
+    def answer(code, body):
+        def fake_urlopen(_request, timeout=0):
+            raise urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body))
+
+        return fake_urlopen
+
+    cases = [
+        (400, b'{"s":"error","code":-16,"message":"Token is Invalid or Expired"}', "rejected"),
+        (400, b'{"s":"error","code":-300,"message":"Invalid symbol"}', "unknown"),
+        (400, b"not json", "unknown"),
+        (400, b"", "unknown"),
+        (500, b'{"s":"error","message":"Please provide valid token"}', "rejected"),
+        (403, b'{"s":"error","message":"Token is Invalid or Expired"}', "unknown"),
+    ]
+    for i, (code, body, want) in enumerate(cases):
+        creds = fyers.Credentials("APP-100", f"tok-probe-400-{i:04d}", "test")
+        monkeypatch.setattr(fyers.urllib.request, "urlopen", answer(code, body))
+        assert fyers.probe_token(creds) == want, (code, body)
