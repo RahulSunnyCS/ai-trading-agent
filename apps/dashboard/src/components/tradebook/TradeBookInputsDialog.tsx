@@ -3,7 +3,7 @@
 /**
  * The inputs dialog: the two columns the owner's sheet asked for by hand, for one day — the algo
  * trades taken (the sheet's algo fee follows from it) and the capital (one total, or per broker;
- * the 15:50 reading fills Angel One's). Saving PUTs only what changed (a cleared field is removed)
+ * the reading after the close fills Angel One's). Saving PUTs only what changed (a cleared field is removed)
  * and the page refetches.
  */
 
@@ -174,7 +174,7 @@ export function TradeBookInputsDialog({
         value={draft.finvasia}
         onChange={set('finvasia')}
         error={check.errors.finvasia}
-        note={readAt(manual, 'finvasia') ?? 'type it: Finvasia is not read at 15:50'}
+        note={readAt(manual, 'finvasia') ?? 'type it: Finvasia is not read automatically'}
       />
       <Field
         id="tb-capital-angelone"

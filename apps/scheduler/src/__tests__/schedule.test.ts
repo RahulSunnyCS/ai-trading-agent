@@ -112,6 +112,7 @@ describe('job registry', () => {
     const ids = chain.map((step) => step.id);
     expect(ids).toEqual([
       'collect',
+      'contract-notes-capital',
       'rotation-update',
       'derived-rebuild',
       't1-update',
@@ -483,7 +484,6 @@ describe('live capture (BL-141), in the close-out chain (BL-234)', () => {
       'algotest-deploy-check',
       'live-capture',
       'quantiply-disable',
-      'contract-notes-capital',
       'live-capture-retry',
     ]);
   });
@@ -504,10 +504,9 @@ describe('live capture (BL-141), in the close-out chain (BL-234)', () => {
     expect(capture?.argv).toEqual(['node_modules/.bin/tsx', 'src/live-capture.ts', '--soft-fail']);
   });
 
-  it('its retry comes after the capital reading and ends before the 16:45 Quantiply upload', () => {
+  it('its retry comes after the first attempt and ends before the 16:45 Quantiply upload', () => {
     const retry = step('live-capture-retry');
     const start = minutes(retry?.notBefore);
-    expect(start).toBeGreaterThan(minutes(step('contract-notes-capital')?.notBefore));
     expect(start).toBeGreaterThan(minutes(step('live-capture')?.notBefore));
     const tries = (retry?.retries ?? 0) + 1;
     const end =
@@ -576,13 +575,29 @@ describe('contract notes (BL-168)', () => {
     expect(Math.max(...gaps) / 60).toBeLessThanOrEqual(notes?.catchUpHours ?? 0);
   });
 
-  it('reads the capital at 15:50, a step of the close-out chain, through obt', () => {
-    const capital = JOBS.find((j) => j.id === 'close-out')?.chain?.find(
-      (s) => s.id === 'contract-notes-capital',
-    );
-    expect(capital?.notBefore).toBe('15:50');
+  it('reads the capital right after the collection, never beside it, through obt', () => {
+    const evening = JOBS.find((j) => j.id === 'evening');
+    const ids = evening?.chain?.map((s) => s.id) ?? [];
+    expect(ids.indexOf('contract-notes-capital')).toBe(ids.indexOf('collect') + 1);
+    const capital = evening?.chain?.find((s) => s.id === 'contract-notes-capital');
     expect(capital?.argv).toEqual(['uv', 'run', 'obt', 'realised', 'capital']);
-    expect(JOBS.find((j) => j.id === 'contract-notes-capital')).toBeUndefined();
+    expect(capital?.cwd).toBe('packages/option-backtesting');
+    // the figure is the day's: after the close, and never after midnight
+    expect(capital?.notBefore).toBe('15:50');
+    expect(capital?.notAfter).toBe('23:55');
+    // neither its failure nor the collection's keeps the other from its work
+    expect(capital?.onFail).toBe('continue');
+    expect(capital?.evenIfEnded).toBe(true);
+    // the uploads wait behind it: a quarter of an hour at the very worst
+    const worst =
+      (capital?.timeoutMinutes ?? 99) * ((capital?.retries ?? 0) + 1) +
+      (capital?.retryDelayMinutes ?? 0) * (capital?.retries ?? 0);
+    expect(worst).toBeLessThanOrEqual(15);
+    for (const id of ['close-out', 'contract-notes-capital'])
+      expect(
+        JOBS.find((j) => j.id === id)?.chain?.some((s) => s.id === 'contract-notes-capital') ??
+          false,
+      ).toBe(false);
   });
 
   it('a 00:00 run missed while asleep still runs before the 07:30 one', () => {
