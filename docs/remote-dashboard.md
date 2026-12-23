@@ -132,7 +132,9 @@ work from anywhere, a phone included:
    `<dashboard-host>/brokerLogins`.
 4. Keep the Momentum API and the tunnel running: `deploy/launchd/install.sh` installs the
    `com.ai-trading-agent.momentum-api` and `com.ai-trading-agent.tunnel` agents
-   (`deploy/launchd/README.md`). A reminder says when either is down.
+   (`deploy/launchd/README.md`). A reminder says when either is down. It also installs
+   `com.ai-trading-agent.options-api`, which the Options Lab and Trade book pages need (HTTP 502
+   without it); no reminder watches that one.
 5. Restart the scheduler and the API after the `.env` change:
    `launchctl kickstart -k gui/$(id -u)/com.ai-trading-agent.scheduler` and the same for
    `com.ai-trading-agent.momentum-api`.
