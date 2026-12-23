@@ -4,7 +4,16 @@ import { cn } from '../../lib/cn';
 import { buildPath } from '../../lib/routes';
 import type { NavigationPreferences } from '../../store/navigation';
 import { visibleNavigationGroups } from '../../store/navigation';
-import { BrandIcon, type NavChild, type Tab, activeNavChild } from './nav';
+import {
+  BrandIcon,
+  type NavChild,
+  type Tab,
+  activeNavChild,
+  navEntryChildren,
+  navEntryFor,
+  navEntryRest,
+  navItem,
+} from './nav';
 
 interface SidebarProps {
   activeTab: Tab;
@@ -57,7 +66,8 @@ export function Sidebar({
   onNavigate,
   compact = false,
 }: SidebarProps) {
-  const groups = visibleNavigationGroups(preferences, activeTab);
+  const activeEntry = navEntryFor(activeTab, activeRest);
+  const groups = visibleNavigationGroups(preferences, activeEntry?.id);
 
   function go(event: MouseEvent, tab: Tab, ...rest: string[]): void {
     if (!isPlainClick(event)) return;
@@ -83,17 +93,18 @@ export function Sidebar({
             >
               {group.items.map((item) => {
                 const Icon = item.icon;
-                const active = item.id === activeTab;
+                const active = item.id === activeEntry?.id;
+                const opens = navEntryRest(item);
                 return (
                   <a
                     key={item.id}
-                    href={buildPath(item.id)}
+                    href={buildPath(item.tab, ...opens)}
                     onClick={(event) => {
                       if (active && isPlainClick(event)) {
                         event.preventDefault();
                         return;
                       }
-                      go(event, item.id);
+                      go(event, item.tab, ...opens);
                     }}
                     aria-label={item.label}
                     title={item.label}
@@ -139,21 +150,27 @@ export function Sidebar({
             </div>
             {group.items.map((item) => {
               const Icon = item.icon;
-              const active = item.id === activeTab;
-              const activeChild = active ? activeNavChild(item, activeRest) : undefined;
+              const active = item.id === activeEntry?.id;
+              const opens = navEntryRest(item);
+              const children = navEntryChildren(item);
+              // An entry that is one page of a tab (Today's picks) has nothing to nest.
+              const nested = active && children.length > 1;
+              const tabItem = navItem(item.tab);
+              const activeChild =
+                nested && tabItem ? activeNavChild(tabItem, activeRest) : undefined;
               return (
                 <div key={item.id} className="flex flex-col gap-0.5">
                   <a
-                    href={buildPath(item.id)}
+                    href={buildPath(item.tab, ...opens)}
                     onClick={(event) => {
-                      // Already on this tab: stay on the current sub-route instead of
-                      // resetting it to the tab's default.
+                      // Already on this entry: stay on the current sub-route instead of
+                      // resetting it to the entry's default.
                       if (active && isPlainClick(event)) {
                         event.preventDefault();
                         onNavigate?.();
                         return;
                       }
-                      go(event, item.id);
+                      go(event, item.tab, ...opens);
                     }}
                     // With nested links, the nested one is the current page.
                     aria-current={active && !activeChild ? 'page' : undefined}
@@ -173,9 +190,9 @@ export function Sidebar({
                     />
                     {item.label}
                   </a>
-                  {active && item.children ? (
+                  {nested ? (
                     <div className="ml-5 flex flex-col gap-0.5 border-l border-border pl-2">
-                      {sidebarChildren(item.children, activeChild).map(({ child, heading }) => {
+                      {sidebarChildren(children, activeChild).map(({ child, heading }) => {
                         const current = child === activeChild;
                         return (
                           <Fragment key={child.segment}>
@@ -185,14 +202,14 @@ export function Sidebar({
                               </div>
                             ) : null}
                             <a
-                              href={buildPath(item.id, child.segment)}
+                              href={buildPath(item.tab, child.segment)}
                               onClick={(event) => {
                                 if (current && isPlainClick(event)) {
                                   event.preventDefault();
                                   onNavigate?.();
                                   return;
                                 }
-                                go(event, item.id, child.segment);
+                                go(event, item.tab, child.segment);
                               }}
                               aria-current={current ? 'page' : undefined}
                               className={cn(

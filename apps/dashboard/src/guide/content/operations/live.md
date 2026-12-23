@@ -1,6 +1,6 @@
 ## What it is for
 
-**Live** shows one index, NIFTY or SENSEX, minute by minute: the spot price, India VIX, the at-the-money (ATM) strike and two straddles. It is the place to watch what the options market is doing on a day, and to replay a past day to see how it unfolded.
+**Replay** (Research › Replay, at `/live`) shows one index, NIFTY or SENSEX, minute by minute: the spot price, India VIX, the at-the-money (ATM) strike and two straddles. It is the place to watch what the options market is doing on a day, and to replay a past day to see how it unfolded.
 
 > [!NOTE]
 > **There is no live feed yet.** The page currently replays a day the evening run has already collected, and says so at the top ("Replay of Fri 16 Oct 2026"). Live capture is planned. When it exists, the same page shows the day so far and the Replay badge becomes Live. Nothing on this page places an order.
