@@ -67,21 +67,24 @@ Alerts use the `scheduler.failure` switch.
 To stop the scheduler on purpose, unload the watchdog first
 (`launchctl bootout gui/$(id -u)/com.ai-trading-agent.scheduler-watchdog`), or it reports a stall.
 
-## The always-on Momentum API and tunnel
+## The always-on APIs and tunnel
 
-Two more LaunchAgents, also not scheduler jobs, keep the pieces a phone login needs running
-(`docs/remote-dashboard.md`): `com.ai-trading-agent.momentum-api` runs `uv run mbt serve`
-(127.0.0.1:8765, from this checkout's `packages/momentum-backtesting`) and
-`com.ai-trading-agent.tunnel` runs `cloudflared tunnel run` (`~/.cloudflared/config.yml`). Both
-start at login and are restarted if they exit; logs `momentum-api.log` and `tunnel.log` in
-`~/Library/Logs/ai-trading-agent/`. Stop a hand-started `bun run start` stack or
+Three more LaunchAgents, also not scheduler jobs, keep what the hosted dashboard and a phone login
+need running (`docs/remote-dashboard.md`): `com.ai-trading-agent.momentum-api` runs `uv run mbt serve`
+(127.0.0.1:8765, from this checkout's `packages/momentum-backtesting`),
+`com.ai-trading-agent.options-api` runs `uv run obt-api` (127.0.0.1:8000, from
+`packages/option-backtesting`; the Options Lab, Rotation and Trade book pages) and
+`com.ai-trading-agent.tunnel` runs `cloudflared tunnel run` (`~/.cloudflared/config.yml`). All
+start at login and are restarted if they exit; logs `momentum-api.log`, `options-api.log` and
+`tunnel.log` in `~/Library/Logs/ai-trading-agent/`. Stop a hand-started `bun run start` stack or
 `bun run start:tunnel` before installing, or the agent's copy waits for the port.
 
-`bun run start` / `start:backend` from this checkout restart the API through launchd
-(`launchctl kickstart -k`) instead of starting a second copy, and `bun run stop:research` leaves it
-running. From another worktree the port is taken: `launchctl bootout gui/$(id -u)/com.ai-trading-agent.momentum-api`
-first, and `deploy/launchd/install.sh` (or `launchctl bootstrap`) afterwards. After pulling a
-Momentum API change: `launchctl kickstart -k gui/$(id -u)/com.ai-trading-agent.momentum-api`.
+`bun run start` / `start:backend` from this checkout restart both APIs through launchd
+(`launchctl kickstart -k`) instead of starting second copies, and `bun run stop:research` leaves them
+running. From another worktree the ports are taken: `launchctl bootout gui/$(id -u)/com.ai-trading-agent.momentum-api`
+(and `…options-api`) first, and `deploy/launchd/install.sh` (or `launchctl bootstrap`) afterwards. After pulling a
+Momentum API change: `launchctl kickstart -k gui/$(id -u)/com.ai-trading-agent.momentum-api`; after
+an options API change, the same with `com.ai-trading-agent.options-api`.
 
 ## Commands
 

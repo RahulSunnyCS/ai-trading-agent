@@ -52,10 +52,10 @@ bun run dev                 # watch mode with auto-reload (apps/server)
 bun run start:server         # production-style start (apps/server)
 
 # Standalone research stack (no Docker): both Python APIs + one dashboard
-bun run start                # restart Momentum :8765, Options :8000, dashboard :5190 (next dev, for UI editing); a launchd-kept Momentum API (com.ai-trading-agent.momentum-api) is restarted through launchctl kickstart, and Ctrl+C leaves it running
+bun run start                # restart Momentum :8765, Options :8000, dashboard :5190 (next dev, for UI editing); the launchd-kept APIs (com.ai-trading-agent.momentum-api, com.ai-trading-agent.options-api) are restarted through launchctl kickstart, and Ctrl+C leaves them running
 bun run start:backend        # restart the two Python APIs only
 bun run start:frontend       # restart the dashboard only
-bun run stop:research        # stop this checkout's research processes, except a launchd-kept Momentum API
+bun run stop:research        # stop this checkout's research processes, except the launchd-kept APIs
 # Same, with a production build of the dashboard (BL-004: pages ready in ~1 s, not 6-10 s).
 # Builds into apps/dashboard/.next-prod, skipped when nothing changed; refuses to start without
 # DASHBOARD_PASSWORD (env or apps/dashboard/.env.local). Both modes bind 127.0.0.1 only.
@@ -682,7 +682,8 @@ Critical variables whose misconfiguration causes real pain:
   not merely present in a `.env` the *server* reads. The regime section is
   omitted silently when it is missing, so a backtest that "lost" its regime
   buckets is usually this, not a data problem
-- **Dashboard shows a proxy error** — `bun run py:api` is not running, or
+- **Dashboard shows a proxy error (HTTP 502)** — the options API is not running (launchd agent
+  `com.ai-trading-agent.options-api`, or `bun run py:api` by hand), or
   `BACKTEST_API_URL` does not match where it bound. The dashboard never talks
   to the Python service directly; everything goes through the Fastify proxy
 - **Backtest returns "no cached sessions"** — wrong `--cache-dir`, or

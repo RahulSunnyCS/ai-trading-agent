@@ -82,6 +82,8 @@ const services = {
     command: 'uv',
     args: ['run', 'obt-api'],
     matches: /(?:^|[\s/])obt-api(?:\s|$)/,
+    // Kept always on by launchd too, so the hosted dashboard's Options Lab always has its data.
+    launchdLabel: 'com.ai-trading-agent.options-api',
   },
   dashboard: dashboardService(),
 };
