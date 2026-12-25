@@ -210,3 +210,14 @@ def test_a_move_between_lots_makes_no_claim_on_a_real_fill():
     ]
     got = forward_fills.claims(events, {}, W2)
     assert [(c.sleeve_id, c.symbol) for c in got] == [("b", "SYRMA")]
+
+
+def test_a_correction_between_lots_makes_no_claim_but_a_one_sided_one_does():
+    events = [
+        {"sleeve_id": "a", "symbol": "NAZARA", "delta": -5.0, "kind": "manual", "at": W1},
+        {"sleeve_id": "b", "symbol": "NAZARA", "delta": 5.0, "kind": "manual", "at": W1},
+        {"sleeve_id": "b", "symbol": "CUPID", "delta": 2.0, "kind": "manual", "at": W1},
+    ]
+    assert [(c.sleeve_id, c.symbol) for c in forward_fills.claims(events, {}, W2)] == [
+        ("b", "CUPID")
+    ]

@@ -388,3 +388,60 @@ def test_merge_rows_cancels_an_equal_sell_and_buy_and_keeps_one_skip_row():
     assert merged["A"]["charges"] == 0.0
     assert merged["B"]["action"] == "SKIP" and merged["B"]["quantity"] == 0
     assert lots.net_by_symbol({"rows": list(merged.values())}) == {}
+
+
+# ---- plans a later run replaced (the 20 Nov and 4 Dec 2026 mix-ups)
+
+
+def test_a_stock_only_the_replaced_plan_asked_for_goes_to_that_plans_lot():
+    # 20 Nov 2026: bought at 15:17 from the 14:17 orders, which a run at 22:17 then replaced
+    held = {"PVRINOX": 2.0, "SAILIFE": 1.0}
+    now = {L1: {"SAILIFE": 2.0, "ENGINERSIN": 12.0}}
+    before = {L1: {"PVRINOX": 2.0, "SAILIFE": 1.0}}
+    got = lots.reconcile(held, {}, L2, _allowed(**{L2: {"CUPID"}}), planned=now, earlier=[before])
+    assert got.unexplained == []
+    assert lots.apply({}, got.events) == {L1: {"PVRINOX": 2.0, "SAILIFE": 1.0}}
+
+
+def test_the_plan_that_asked_for_exactly_the_change_is_the_one_that_was_traded():
+    # 4 Dec 2026: 6 NAZARA bought for lot 3; the saved plan still asked lots 1 and 2 for one each
+    held = {"NAZARA": 16.0}
+    ledger = {L1: {"NAZARA": 5.0}, L2: {"NAZARA": 5.0}}
+    stale = {L1: {"NAZARA": 1.0}, L2: {"NAZARA": 1.0}}
+    got = lots.reconcile(held, ledger, L1, {}, planned=stale, earlier=[{L3: {"NAZARA": 6.0}}])
+    assert got.events == [{"sleeve_id": L3, "symbol": "NAZARA", "delta": 6.0, "kind": "attributed"}]
+
+
+def test_the_same_orders_made_twice_are_not_booked_twice():
+    plan = {L1: {"CUPID": 5.0}}
+    got = lots.reconcile(
+        {"CUPID": 8.0}, {}, L2, _allowed(**{L2: {"CUPID"}}), planned=plan, earlier=[plan, plan]
+    )
+    assert lots.apply({}, got.events) == {L1: {"CUPID": 5.0}, L2: {"CUPID": 3.0}}
+
+
+def test_a_sale_an_earlier_plan_asked_for_never_takes_more_than_the_lot_holds():
+    ledger = {L1: {"AEGISLOG": 7.0}, L3: {"AEGISLOG": 4.0}}
+    got = lots.reconcile({"AEGISLOG": 7.0}, ledger, L1, {}, earlier=[{L3: {"AEGISLOG": -4.0}}])
+    assert got.events == [
+        {"sleeve_id": L3, "symbol": "AEGISLOG", "delta": -4.0, "kind": "attributed"}
+    ]
+
+
+def test_an_earlier_plan_keeps_only_what_was_not_booked_since():
+    plan = {L1: {"CUPID": 5.0, "NAZARA": 3.0}, L2: {"CUPID": -4.0}}
+    events = [
+        {"sleeve_id": L1, "symbol": "CUPID", "delta": 9.0, "at": "2026-12-04T10:00:00+05:30"},
+        {"sleeve_id": L1, "symbol": "CUPID", "delta": 2.0, "at": "2026-12-07T10:00:00+05:30"},
+        {"sleeve_id": L2, "symbol": "CUPID", "delta": -4.0, "at": "2026-12-07T10:00:00+05:30"},
+    ]
+    got = lots.unbooked(plan, events, "2026-12-04T14:17:44+05:30")
+    assert got == {L1: {"CUPID": 3.0, "NAZARA": 3.0}}
+
+
+def test_the_database_takes_every_kind_the_ledger_writes():
+    kinds = ("seed", "attributed", "assigned", "manual", "transfer")
+    with open_catalog() as con:
+        events = [{"sleeve_id": L1, "symbol": k, "delta": 1.0, "kind": k} for k in kinds]
+        lots.append(con, "rahul", "g-kinds", events, "2026-12-25T10:00:00+05:30")
+        assert {e["kind"] for e in lots.history(con, "rahul", "g-kinds")} == set(kinds)

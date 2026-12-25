@@ -148,7 +148,7 @@ type PlanSource = Pick<MomentumOrders, 'kind' | 'reason'> &
 
 /**
  * Your orders (BL-051 Phase 3): the headline's trades in whole shares against the paper
- * portfolio (until money goes in) or the holdings read from Kite or Fyers. Made by the Friday 14:15
+ * portfolio (until money goes in) or the holdings read from Kite or Fyers. Made by the Friday 09:35
  * job, or now with "Make orders". "Preview for…" shows another favourite's orders against the same
  * holdings, saved nowhere. Nothing here places an order.
  */
@@ -297,9 +297,9 @@ export function YourOrders({
           settings={settings}
           made={
             <>
-              Planned {formatIstDateTime(tentative.made_at)} from last Friday's ranks, nothing
-              saved: the names are fixed, the share counts follow Friday's prices and cash. The
-              14:15 run on Friday replaces this.
+              Planned {formatIstDateTime(tentative.made_at)} from last Friday's ranks: the names are
+              fixed, the share counts follow the order day's prices and cash. The 09:35 run on
+              Friday (Thursday before a holiday Friday) replaces this.
             </>
           }
           lots={tentative.lots ? <LotOrders orders={tentative} /> : null}
@@ -309,8 +309,8 @@ export function YourOrders({
         />
       ) : !latest ? (
         <p className="px-4 py-4 text-sm text-muted">
-          No orders for the week of {view.data?.week}. The Thursday 18:30 job plans them early, the
-          Friday 14:15 job makes them, or press <b>Plan Friday&apos;s orders</b> /{' '}
+          No orders for the week of {view.data?.week}. The Friday-evening job plans the next
+          week&apos;s, the Friday 09:35 job makes them, or press <b>Plan Friday&apos;s orders</b> /{' '}
           <b>Make orders now</b>.
         </p>
       ) : (
@@ -320,7 +320,7 @@ export function YourOrders({
           made={
             <>
               Made {formatIstDateTime(latest.created_at)} (
-              {latest.trigger === 'scheduled' ? 'the 14:15 job' : 'by hand'}).
+              {latest.trigger === 'scheduled' ? 'the scheduled job' : 'by hand'}).
             </>
           }
           lots={latest.lots ? <LotOrders orders={latest} /> : null}
@@ -744,9 +744,9 @@ function OrdersSettingsDrawer({
           />
           <p className="text-xs text-muted">
             Paper: the model portfolio at your paper capital, until money goes in. Fyers or Kite:
-            what your account holds, read-only, at 14:15 and when you press Sync. Kite also reads
-            the account&apos;s free cash, which the orders use. LIQUIDBEES and gold bonds (SGB) are
-            options margin and always left out.
+            what your account holds, read-only, on Friday morning and when you press Sync. Kite also
+            reads the account&apos;s free cash, which the orders use. LIQUIDBEES and gold bonds
+            (SGB) are options margin and always left out.
           </p>
         </div>
         {number('paper_capital_rs', 'Paper capital (₹)')}

@@ -272,7 +272,7 @@ function RealFillsCard({ view }: { view: ForwardView }) {
     <Card>
       <CardHeader
         title="Real fills (Kite)"
-        description="Each lot's rebalance from your contract notes, against the journal's signal and the 14:15 orders: what was missed, share differences, the fill against the model's Friday close and Monday open, and charges against the model's rates."
+        description="Each lot's rebalance from your contract notes, against the journal's signal and the week's orders: what was missed, share differences, the fill against the model's Friday close and Monday open, and charges against the model's rates."
       />
       {view.fills_error ? (
         <p className="mb-3 flex items-center gap-1.5 text-sm text-warning">
@@ -330,12 +330,12 @@ function RebalanceBlock({ group, rebalance }: { group: string; rebalance: FillRe
           budget {formatInr(rebalance.budget)} ({rebalance.budget_from})
         </span>
         {rebalance.booked_pending ? (
-          <Badge tone="info">not booked in the ledger yet: matched by the 14:15 orders</Badge>
+          <Badge tone="info">not booked in the ledger yet: matched by the week's orders</Badge>
         ) : null}
       </div>
       {rebalance.plan_differs.length > 0 ? (
         <p className="mb-2 text-xs text-warning">
-          The 14:15 orders and the journal's final signal disagree on{' '}
+          The week's orders and the journal's final signal disagree on{' '}
           {rebalance.plan_differs.join(', ')} (the orders decide on live prices before the close;
           the final on the close).
         </p>

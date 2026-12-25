@@ -872,3 +872,67 @@ def test_the_premium_gate_reads_the_stored_premiums_by_the_live_limits():
     assert got == {"Nasdaq 100": {"premium": 0.0549, "as_of": "2026-10-29", "limit": 0.05}}
     # the premium of the week's own day is never read (it is not known at the decision)
     assert real(pd.Timestamp("2026-10-29"), premiums) == {}
+
+
+def _seed_lot1(gid, ids):
+    with open_catalog() as con:
+        rows = [
+            {"sleeve_id": ids[0], "symbol": r["symbol"], "delta": r["quantity"], "kind": "seed"}
+            for r in LOT1
+        ]
+        lots.append(con, OWNER, gid, rows, "2026-10-20T12:25:13+05:30")
+        lots.set_pending(con, OWNER, gid, ids[0], "2026-10-20T12:25:13+05:30")
+
+
+def test_trades_from_orders_made_on_an_old_kite_reading_go_to_the_lots_they_were_for(
+    client, monkeypatch
+):
+    """4 Dec 2026: the run read the evening before's snapshot, so the ledger did not keep its plan,
+    and a week later, with another lot due, its trades were in no lot."""
+    gid, ids = _setup(client, monkeypatch, 1, "2026-10-23")
+    _friday(monkeypatch, 2026, 10, 22)
+    _seed_lot1(gid, ids)
+    _snapshot(LOT1, 4509.3)  # read on Thursday
+    _friday(monkeypatch, 2026, 10, 23)
+    api._compute_orders("manual")
+    with open_catalog() as con:
+        assert lots.pending(con, OWNER, gid) == ids[0]
+    _friday(monkeypatch, 2026, 10, 30)
+    _snapshot([*LOT1, {"symbol": "ACMESOLAR", "quantity": 30.0}], 100.0)
+    ledger = api._compute_orders("scheduled")["ledger"]
+    assert ledger["unexplained"] == []
+    assert [(e["sleeve_id"], e["symbol"], e["delta"]) for e in ledger["booked"]] == [
+        (ids[1], "ACMESOLAR", 30.0)
+    ]
+
+
+@pytest.mark.parametrize(("holiday", "kept"), [(True, True), (False, False)])
+def test_orders_made_the_day_before_a_holiday_friday_are_the_ledgers_plan(
+    client, monkeypatch, holiday, kept
+):
+    gid, ids = _setup(client, monkeypatch, 1, "2026-10-23")
+    _seed_lot1(gid, ids)
+    if holiday:
+        with open_catalog() as con:
+            con.execute(
+                "INSERT INTO ref_holidays (date, description) VALUES ('2026-10-23', 'Test')"
+            )
+    _friday(monkeypatch, 2026, 10, 22)
+    _snapshot(LOT1, 4509.3)
+    api._compute_orders("scheduled")
+    with open_catalog() as con:
+        assert (lots.pending_state(con, OWNER, gid)[0] == ids[1]) is kept
+        made = holdings_store.tradable_orders(con, OWNER, gid)
+    assert bool(made) is kept
+
+
+def test_assign_takes_the_lot_number_of_a_group_of_different_strategies(client, monkeypatch):
+    gid, ids = _setup(client, monkeypatch, 1, "2026-10-23")
+    names = {ids[0]: "Mix · 1 of 4 (d5ad8da622e7)", ids[1]: "Mix · 2 of 4 (d7b06967be4e)"}
+    monkeypatch.setattr(api, "lot_labels", lambda members, week: names)
+    _snapshot([{"symbol": "CUPID", "quantity": 5.0}], 1.0)
+    assert api.assign_lot("CUPID", "2", 1)["lot"] == names[ids[1]]
+    assert api.assign_lot("CUPID", "Lot 1", 1)["lot"] == names[ids[0]]
+    assert api.assign_lot("CUPID", names[ids[1]], 1)["lot"] == names[ids[1]]
+    with pytest.raises(ValueError, match="No such lot"):
+        api.assign_lot("CUPID", "4", 1)

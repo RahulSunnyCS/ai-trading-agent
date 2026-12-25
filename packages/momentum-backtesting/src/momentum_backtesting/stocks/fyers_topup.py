@@ -103,12 +103,90 @@ def _current_members(con) -> list[str]:
     return [r[0] for r in rows]
 
 
+#: How far back a sync looks for sessions a stock missed.
+HOLE_DAYS = 45
+#: Stocks that gave nothing are asked once more after this pause: Angel One refuses requests in
+#: bursts, and a stock skipped for that is not one without prices.
+RETRY_PAUSE_S = 60
+#: How long one sync may wait out Angel One's rate limit in all.
+RATE_BUDGET_S = 20 * 60
+
+
+def _patient(creds: fyers.Credentials) -> None:
+    """Let the Angel One stand-in, when it serves the prices, wait out a rate limit."""
+    source = fyers.substitute(creds)
+    if source is not None:
+        source.rate_budget_s = RATE_BUDGET_S
+
+
+def _with_second_pass(names: list[str], fetch) -> list[str]:
+    """Call `fetch(name)` (True when it gave data) for each name, then once more for those that
+    gave nothing; the names still without data."""
+    left = names
+    for attempt in range(2):
+        if attempt and left:
+            time.sleep(RETRY_PAUSE_S)
+        failed = []
+        for name in left:
+            try:
+                ok = fetch(name)
+            except Exception:  # noqa: BLE001 - one bad symbol must not fail the whole top-up
+                ok = False
+            finally:
+                time.sleep(fyers.PAUSE_S)
+            if not ok:
+                failed.append(name)
+        left = failed
+    return left
+
+
+#: A vendor's price this far from the stored one on the same day has been adjusted since for a
+#: split or bonus (the smallest usual one, 1:10, moves it 9 %).
+SAME_PRICE = 0.05
+
+
+def _missed_sessions(
+    con, symbols: list[str], today: date
+) -> tuple[dict[str, set[date]], dict[str, dict[date, float]]]:
+    """Each symbol's sessions of the last `HOLE_DAYS` days that other stocks have a bar for and it
+    does not. Without this a stock skipped one week kept that hole for good: the next sync started
+    after the newest stored day (128 stocks lost 7-11 Dec 2026 that way). Also the closes stored in
+    that time, per symbol (`_fillable`)."""
+    since = today - timedelta(days=HOLE_DAYS)
+    have: dict[str, dict[date, float]] = {}
+    sessions: set[date] = set()
+    for symbol, day, close in con.execute(
+        "SELECT i.symbol, b.date, b.close FROM bars_1d_stock b "
+        "JOIN instruments i USING (instrument_id) WHERE b.date >= ?",
+        [since],
+    ).fetchall():
+        have.setdefault(symbol, {})[day] = close
+        sessions.add(day)
+    return {s: gap for s in symbols if (gap := sessions - have.get(s, {}).keys())}, have
+
+
+def _fillable(gap: set[date], stored: dict[date, float], bars: pd.DataFrame) -> set[date]:
+    """The missed days that may be filled from `bars`. The lake keeps prices as traded and the
+    reader applies splits, but a vendor may restate its history after one: a day is left empty when
+    the last stored day before it no longer has the price stored then."""
+    vendor = {day.date(): float(close) for day, close in bars["close"].items()}
+    out = set()
+    for day in gap:
+        before = max((d for d in stored if d < day), default=None)
+        if before is None or (
+            before in vendor and abs(vendor[before] / stored[before] - 1) <= SAME_PRICE
+        ):
+            out.add(day)
+    return out
+
+
 def run_fyers_topup(creds: fyers.Credentials, *, now: date | None = None) -> TopUpResult | None:
     """Fill the gap between `stock_weekly_prices`'s latest week and this week's Friday
     with a plain-price proxy, for every currently-listed Nifty 50 company. Returns None
     if the data is already current (nothing to do) — callers should treat that the same
     as success.
     """
+    _patient(creds)
     today = now or pd.Timestamp.now(IST).date()
     target_week = week_ending_on_or_before(today)
 
@@ -130,24 +208,18 @@ def run_fyers_topup(creds: fyers.Credentials, *, now: date | None = None) -> Top
         else target_week - timedelta(days=7)
     )
 
-    skipped: list[str] = []
+    unknown = [c for c in members if c not in aliases]
     rows: list[tuple[str, float]] = []
-    for company_id in members:
-        symbol = aliases.get(company_id)
-        if symbol is None:
-            skipped.append(company_id)
-            continue
-        try:
-            closes = fyers.daily_closes(f"NSE:{symbol}-EQ", fetch_start, today, creds)
-        except Exception:  # noqa: BLE001 - one bad symbol must not fail the whole top-up
-            skipped.append(company_id)
-            continue
-        finally:
-            time.sleep(fyers.PAUSE_S)
+
+    def fetch(company_id: str) -> bool:
+        symbol = f"NSE:{aliases[company_id]}-EQ"
+        closes = fyers.daily_closes(symbol, fetch_start, today, creds)
         if closes.empty:
-            skipped.append(company_id)
-            continue
+            return False
         rows.append((company_id, float(closes.iloc[-1])))
+        return True
+
+    skipped = unknown + _with_second_pass([c for c in members if c in aliases], fetch)
 
     with open_catalog() as con:
         for kind in ("tr", "price"):
@@ -184,6 +256,7 @@ def run_fyers_topup_total_market(
     minutes (one Fyers request per symbol, throttled at `fyers.PAUSE_S`)."""
     from ..categories.broad import total_market_members_by_year
 
+    _patient(creds)
     today = now or pd.Timestamp.now(IST).date()
     root = data_root()
 
@@ -195,31 +268,36 @@ def run_fyers_topup_total_market(
     with open_catalog() as con:
         last_date_row = con.execute("SELECT max(date) FROM bars_1d_stock").fetchone()
         last_date = last_date_row[0] if last_date_row else None
-    if last_date is not None and pd.Timestamp(last_date).normalize() >= pd.Timestamp(today):
-        return None  # already current — no top-up needed
 
     members_by_year = total_market_members_by_year(categories_data_dir)
     symbols = sorted(members_by_year[max(members_by_year)])
+    with open_catalog() as con:
+        missed, closes = _missed_sessions(con, symbols, today)
+    if last_date is not None and pd.Timestamp(last_date).normalize() >= pd.Timestamp(today):
+        symbols = [s for s in symbols if s in missed]
+        if not symbols:
+            return None  # already current — no top-up needed
     fetch_start = (
         pd.Timestamp(last_date).date() + timedelta(days=1)
         if last_date is not None
         else today - timedelta(days=7)
     )
 
-    skipped: list[str] = []
     new_rows: list[dict] = []
-    for symbol in symbols:
-        try:
-            bars = fyers.daily_ohlcv(f"NSE:{symbol}-EQ", fetch_start, today, creds)
-        except Exception:  # noqa: BLE001 - one bad symbol must not fail the whole top-up
-            skipped.append(symbol)
-            continue
-        finally:
-            time.sleep(fyers.PAUSE_S)
+
+    def fetch(symbol: str) -> bool:
+        gap = missed.get(symbol, set())
+        stored = closes.get(symbol, {})
+        start = min(gap | {fetch_start})
+        if gap:  # from the last stored day before the hole, to compare its price
+            start = max((d for d in stored if d < start), default=start)
+        bars = fyers.daily_ohlcv(f"NSE:{symbol}-EQ", start, today, creds)
         if bars.empty:
-            skipped.append(symbol)
-            continue
+            return False
+        gap = _fillable(gap, stored, bars)
         for day, row in bars.iterrows():
+            if day.date() < fetch_start and day.date() not in gap:
+                continue  # a stored bar is never replaced
             new_rows.append(
                 {
                     "symbol": symbol,
@@ -239,6 +317,9 @@ def run_fyers_topup_total_market(
                     "synthetic_close": True,
                 }
             )
+        return True
+
+    skipped = _with_second_pass(symbols, fetch)
 
     if not new_rows:
         return MarketTopUpResult(

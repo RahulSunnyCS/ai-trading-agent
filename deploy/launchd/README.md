@@ -17,15 +17,15 @@ not in plists. See [`apps/scheduler/CLAUDE.md`](../../apps/scheduler/CLAUDE.md).
 | `morning-topup` | 09:19 trading days (catch-up 3 h; a restart before 10:00 resumes it) | **A chain (BL-234)**: `quantiply-export` and `quantiply-topup` (both held as `quantiply-topup`, not after 09:49, retried once 2 min apart; a failed top-up does not stop the enable), then `quantiply-deploy-topup` (never retried, held as `quantiply-deploy-topup`): enables a pick the 08:10 switch-on missed and switches off an enabled one the day's entry does not have, never an algo within 90 s of its start (TOO LATE, reported) |
 | `backup` | 1st Sunday of the month 10:00 (catch-up all week) | `tdata backup` to `/Volumes/RAHUL'S SSD/TradingData`; to `~/Downloads/TradingData-backup` with a Telegram warning when the SSD isn't plugged in |
 | `fyers-login-reminder` (and the `fyers-login-recheck` step of `close-out`) | 08:05 trading days (catch-up 1 h); the re-check at 15:30 | `mbt token-remind --send`: when Fyers does not accept today's token, a Telegram reminder with a link to the hosted Broker logins page for a phone login (and a warning if the Momentum API or the tunnel below is down); silent otherwise |
-| `kite-login-reminder` | Fri 13:30 (catch-up 30 min) | `mbt kite remind --send`: when Kite is the Momentum holdings source and today has no valid Kite login, a Telegram reminder to log in before the 14:15 orders (BL-142), with the same link; silent otherwise |
-| `kite-login-reminder-monday` | 08:45 trading Mondays (catch-up 30 min) | The same with `--when monday`, before the open |
+| `momentum-orders` | 09:35 on the week's order day (Friday, or the last trading day before a holiday Friday) | `mbt orders run --send --until 10:00`: the one Momentum message of the week, the orders or what is wrong |
 | `momentum-preview` / `-final` | Fri 14:40 / 16:45 | `mbt weekly --run preview|final` |
 | `momentum-stock-ingest` | Fri 19:30 | `mbt stocks sync`, then the stock/Custom Index/Broad final (needs the GUI session) |
-| `momentum-journal-check` | Fri 21:00 | `mbt journal check --send` |
-| `momentum-live-rules` | Fri 21:30 | `mbt live-rules check --send` |
-| `momentum-history` | Fri 22:00 | `mbt verify history --send` (BL-001 Phase 4): names any stored history up to the anchor Friday that changed; a change is its own Telegram and exits 0 once delivered |
+| `momentum-journal-check` | Fri 21:00 | `mbt journal check` (no message) |
+| `momentum-live-rules` | Fri 21:30 | `mbt live-rules check` (a rule hit is told by the 22:15 job) |
+| `momentum-history` | Fri 22:00 | `mbt verify history` (BL-001 Phase 4): names any stored history up to the anchor Friday that changed (no message) |
+| `momentum-next-orders` | Fri 22:15 | `mbt orders next --send`: plans and saves next Friday's orders; a message only on a problem |
 
-Failures and missed runs reach Telegram immediately; successes only appear in the morning
+Failures and missed runs reach Telegram immediately (a `quiet` Momentum job's only show on the Jobs page and in the summaries); successes only appear in the morning
 summary.
 
 ## The data-root mount agent

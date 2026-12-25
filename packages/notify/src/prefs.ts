@@ -13,13 +13,14 @@ import { join } from 'node:path';
 export const NOTIFICATION_TYPES = {
   'broker.algotest': 'AlgoTest broker login report and failures',
   'broker.fyers': 'Fyers: the 08:05 and 15:30 login reminders, and login failures',
-  'broker.kite': 'Kite: the Friday 13:30 and Monday 08:45 login reminders (BL-142)',
+  'broker.kite': 'Kite: the login reminder (by hand only: mbt kite remind --send)',
   'broker.quantiply': 'Quantiply: the Core picks created or deleted, and failures (BL-139)',
-  'momentum.preview': 'Momentum weekly preview (Fri 14:40)',
-  'momentum.final': 'Momentum weekly final signal / rebalance (Fri 16:45)',
-  'momentum.orders': 'Momentum: your orders for the headline favourite (Fri 14:15)',
-  'momentum.journal': 'Momentum forward-journal entries and weekly check',
-  'momentum.problem': 'Momentum: no signal, stale data, blocked favourite or failed job',
+  'momentum.preview': 'Momentum weekly preview (only when run by hand)',
+  'momentum.final': 'Momentum weekly final signal (only when run by hand)',
+  'momentum.orders': "Momentum: the order day's orders, or why there are none (Fri 09:35 to 10:00)",
+  'momentum.journal': 'Momentum forward-journal entries and weekly check (only when run by hand)',
+  'momentum.problem':
+    "Momentum: Friday evening, only when next week's orders or a live-money rule need you",
   'momentum.live_rules':
     'Momentum live-money rules: the weekly status (a rule that is hit is always sent)',
   'monitor.margin': 'Trade monitor: the 09:05 margin check per broker account (BL-143)',
