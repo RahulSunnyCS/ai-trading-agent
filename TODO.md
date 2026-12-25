@@ -994,7 +994,7 @@ Friday before, and sent on the order day's morning by 10:00, or what went wrong.
 
 | # | Task | Owner | State |
 |---|---|---|---|
-| 3.51.1 | `momentum-next-orders` (Fri 22:15), `momentum-orders` at 09:35 on the order day, every other Momentum message off | claude | Built 2026-12-25, not merged |
-| 3.51.2 | Lot ledger: trades matched to any saved plan of the last 21 days, `transfer` events, `mbt lots assign 2`, the Journal ignores lot-to-lot corrections | claude | Built 2026-12-25, not merged |
-| 3.51.3 | Orders refused on incomplete stock data; the price fallback retries and fills missed sessions | claude | Built 2026-12-25, not merged |
-| 3.51.4 | Repair 7-11 and 21-24 Dec prices in the live database, re-plan the week of 25 Dec, restart the scheduler and the Momentum API | claude→owner | Waits for the owner |
+| 3.51.1 | `momentum-next-orders` (Fri 22:15), `momentum-orders` at 09:35 on the order day, every other Momentum message off | claude | Done 2026-12-25 (PR #494), live since 21:20 that evening |
+| 3.51.2 | Lot ledger: trades matched to any saved plan of the last 21 days, `transfer` events, `mbt lots assign 2`, the Journal ignores lot-to-lot corrections | claude | Done 2026-12-25 (PR #494), live since 21:20 that evening |
+| 3.51.3 | Orders refused on incomplete stock data; the price fallback retries and fills missed sessions | claude | Done 2026-12-25 (PR #494), live since 21:20 that evening |
+| 3.51.4 | Repair 7-11 and 21-24 Dec prices in the live database, re-plan the week of 25 Dec, restart the scheduler and the Momentum API | claude | Done 2026-12-25: 746-748 stocks a day (eight names Angel One does not list stay missing), orders for 25 Dec made again, 1 Jan planned; backup in `TRADING_DATA_ROOT/backups-manual/2026-12-25-before-price-repair/` |
