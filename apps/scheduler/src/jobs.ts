@@ -295,7 +295,7 @@ const BASE_JOBS: Job[] = [
     schedule: { at: '09:35', on: ORDER_DAY, label: 'Fri 09:35 (the session before a holiday Fri)' },
     steps: [['uv', 'run', 'mbt', 'orders', 'run', '--send', '--until', '10:00']],
     cwd: MOMENTUM,
-    timeoutMinutes: 27,
+    timeoutMinutes: 40,
     retries: 0, // the command retries itself, and sends one message
     retryDelayMinutes: 0,
     catchUpHours: 5, // orders after ~14:35 leave little time to place them before the close

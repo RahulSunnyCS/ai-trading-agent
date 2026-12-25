@@ -78,3 +78,11 @@ def test_a_sync_on_current_data_asks_only_for_the_holes(market):
     assert asked == [("BBB", date(2026, 12, 10))]
     assert len(stored()) == 4
     assert sync(date(2026, 12, 11)) is None
+
+
+def test_a_hole_is_not_filled_with_prices_restated_for_a_split():
+    gap = {date(2026, 12, 11)}
+    bars = _bars(DAYS)  # closes 9.0
+    assert fyers_topup._fillable(gap, {date(2026, 12, 10): 9.1}, bars) == gap
+    assert fyers_topup._fillable(gap, {date(2026, 12, 10): 18.0}, bars) == set()
+    assert fyers_topup._fillable(gap, {}, bars) == gap

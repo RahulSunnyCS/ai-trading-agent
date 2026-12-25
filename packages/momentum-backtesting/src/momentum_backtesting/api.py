@@ -3913,7 +3913,11 @@ def tentative_orders(save: bool = True, week: date | None = None) -> dict:
         _mark_tentative(payload)
     if save:
         with open_catalog() as con:
-            holdings_store.save_planned(con, holdings_store.owner(), payload)
+            who = holdings_store.owner()
+            kept = holdings_store.planned_for(con, who, payload["week"])
+            # a run that could plan nothing never replaces a plan already saved
+            if payload.get("plan") is not None or not (kept or {}).get("plan"):
+                holdings_store.save_planned(con, who, payload)
     return payload
 
 
@@ -3925,6 +3929,15 @@ def read_tentative(week: str) -> dict | None:
         with read_catalog() as con:
             return holdings_store.planned_for(con, holdings_store.owner(), week)
     except (FileNotFoundError, duckdb.CatalogException):  # no catalog / table yet
+        return None
+
+
+def _or_none(read, *args):
+    """`read(*args)`, or None if it fails: an extra line must never hold back the week's message."""
+    try:
+        return read(*args)
+    except Exception:  # noqa: BLE001 - a busy catalog, an unreadable file
+        logging.getLogger(__name__).warning("left out of the message", exc_info=True)
         return None
 
 
@@ -3960,7 +3973,7 @@ def order_day_message(payload: dict) -> Notification:
     note = _orders_message(payload)
     now = datetime.now(IST)
     lines = [note.body]
-    planned = read_tentative(payload["week"])
+    planned = _or_none(read_tentative, payload["week"])
     if planned and planned.get("plan"):
         was, now_sides = _trade_sides(planned), _trade_sides(payload)
         made = pd.Timestamp(planned["made_at"])
@@ -3980,7 +3993,7 @@ def order_day_message(payload: dict) -> Notification:
                     if part
                 )
             )
-    lines += _rule_lines()
+    lines += _or_none(_rule_lines) or []
     return Notification(
         "momentum-orders",
         note.severity,
@@ -3998,7 +4011,7 @@ def orders_problem_message(problem: str, week: str) -> Notification:
         "Fix it (Kite: Broker logins > Kite > Log in), then This week > Make orders now, "
         "or: mbt orders run --send",
     ]
-    planned = read_tentative(week)
+    planned = _or_none(read_tentative, week)
     rows = [r for r in ((planned or {}).get("plan") or {}).get("rows", []) if r["quantity"]]
     if rows:
         made = pd.Timestamp(planned["made_at"])
@@ -4006,7 +4019,7 @@ def orders_problem_message(problem: str, week: str) -> Notification:
         lines += [f"  • {r['action']} {r['symbol']} {r['quantity']} sh" for r in rows]
     else:
         lines.append("No plan was saved for this week either.")
-    lines += _rule_lines()
+    lines += _or_none(_rule_lines) or []
     return Notification(
         "momentum-orders",
         "error",

@@ -140,21 +140,44 @@ def _with_second_pass(names: list[str], fetch) -> list[str]:
     return left
 
 
-def _missed_sessions(con, symbols: list[str], today: date) -> dict[str, set[date]]:
+#: A vendor's price this far from the stored one on the same day has been adjusted since for a
+#: split or bonus (the smallest usual one, 1:10, moves it 9 %).
+SAME_PRICE = 0.05
+
+
+def _missed_sessions(
+    con, symbols: list[str], today: date
+) -> tuple[dict[str, set[date]], dict[str, dict[date, float]]]:
     """Each symbol's sessions of the last `HOLE_DAYS` days that other stocks have a bar for and it
     does not. Without this a stock skipped one week kept that hole for good: the next sync started
-    after the newest stored day (128 stocks lost 7-11 Dec 2026 that way)."""
+    after the newest stored day (128 stocks lost 7-11 Dec 2026 that way). Also the closes stored in
+    that time, per symbol (`_fillable`)."""
     since = today - timedelta(days=HOLE_DAYS)
-    have: dict[str, set[date]] = {}
+    have: dict[str, dict[date, float]] = {}
     sessions: set[date] = set()
-    for symbol, day in con.execute(
-        "SELECT i.symbol, b.date FROM bars_1d_stock b JOIN instruments i USING (instrument_id) "
-        "WHERE b.date >= ?",
+    for symbol, day, close in con.execute(
+        "SELECT i.symbol, b.date, b.close FROM bars_1d_stock b "
+        "JOIN instruments i USING (instrument_id) WHERE b.date >= ?",
         [since],
     ).fetchall():
-        have.setdefault(symbol, set()).add(day)
+        have.setdefault(symbol, {})[day] = close
         sessions.add(day)
-    return {s: gap for s in symbols if (gap := sessions - have.get(s, set()))}
+    return {s: gap for s in symbols if (gap := sessions - have.get(s, {}).keys())}, have
+
+
+def _fillable(gap: set[date], stored: dict[date, float], bars: pd.DataFrame) -> set[date]:
+    """The missed days that may be filled from `bars`. The lake keeps prices as traded and the
+    reader applies splits, but a vendor may restate its history after one: a day is left empty when
+    the last stored day before it no longer has the price stored then."""
+    vendor = {day.date(): float(close) for day, close in bars["close"].items()}
+    out = set()
+    for day in gap:
+        before = max((d for d in stored if d < day), default=None)
+        if before is None or (
+            before in vendor and abs(vendor[before] / stored[before] - 1) <= SAME_PRICE
+        ):
+            out.add(day)
+    return out
 
 
 def run_fyers_topup(creds: fyers.Credentials, *, now: date | None = None) -> TopUpResult | None:
@@ -249,7 +272,7 @@ def run_fyers_topup_total_market(
     members_by_year = total_market_members_by_year(categories_data_dir)
     symbols = sorted(members_by_year[max(members_by_year)])
     with open_catalog() as con:
-        missed = _missed_sessions(con, symbols, today)
+        missed, closes = _missed_sessions(con, symbols, today)
     if last_date is not None and pd.Timestamp(last_date).normalize() >= pd.Timestamp(today):
         symbols = [s for s in symbols if s in missed]
         if not symbols:
@@ -264,9 +287,14 @@ def run_fyers_topup_total_market(
 
     def fetch(symbol: str) -> bool:
         gap = missed.get(symbol, set())
-        bars = fyers.daily_ohlcv(f"NSE:{symbol}-EQ", min(gap | {fetch_start}), today, creds)
+        stored = closes.get(symbol, {})
+        start = min(gap | {fetch_start})
+        if gap:  # from the last stored day before the hole, to compare its price
+            start = max((d for d in stored if d < start), default=start)
+        bars = fyers.daily_ohlcv(f"NSE:{symbol}-EQ", start, today, creds)
         if bars.empty:
             return False
+        gap = _fillable(gap, stored, bars)
         for day, row in bars.iterrows():
             if day.date() < fetch_start and day.date() not in gap:
                 continue  # a stored bar is never replaced

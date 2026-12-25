@@ -195,6 +195,27 @@ def test_the_order_day_sends_one_message_with_the_orders_and_what_changed(
     assert "no longer BUY GONE" in api.order_day_message(saved[0]).body
 
 
+def test_a_busy_catalog_never_holds_back_the_message(client, monkeypatch, sent):
+    _paper_headline(client, monkeypatch)
+    _friday(monkeypatch, 2026, 11, 5)
+
+    def busy(week):
+        raise RuntimeError("catalog busy")
+
+    monkeypatch.setattr(api, "read_tentative", busy)
+    assert _run("run", "--send").exit_code == 0
+    assert len(sent) == 1 and "BUY AAA" in sent[0].body
+
+
+def test_a_run_that_plans_nothing_keeps_the_saved_plan(client, monkeypatch):
+    _paper_headline(client, monkeypatch)
+    _friday(monkeypatch, 2026, 11, 5)
+    api.tentative_orders()
+    monkeypatch.setattr(api, "_orders_signal", lambda *a: (None, "unavailable", "old data", None))
+    assert api.tentative_orders().get("plan") is None
+    assert api.read_tentative("2026-11-06")["plan"]["rows"]
+
+
 def test_an_order_day_that_fails_says_why_once_with_the_saved_plan(client, monkeypatch, sent):
     _paper_headline(client, monkeypatch)
     _friday(monkeypatch, 2026, 11, 5)
@@ -247,7 +268,7 @@ def test_a_failed_try_is_repeated_until_the_deadline(monkeypatch):
 
     clock[0] = dt.datetime(2026, 11, 6, 9, 35, tzinfo=notify.IST)
     assert cli._attempts(never, "10:00") == (None, "still busy")
-    assert f"{clock[0]:%H:%M}" == "09:55"  # said by 10:00
+    assert f"{clock[0]:%H:%M}" == "09:50"  # another run could end after 10:00
     tries.clear()
     clock[0] = dt.datetime(2026, 11, 6, 12, 0, tzinfo=notify.IST)  # caught up after a sleep
     assert cli._attempts(never, "10:00") == (None, "still busy") and len(tries) == 1

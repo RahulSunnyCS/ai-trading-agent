@@ -1937,8 +1937,8 @@ def _attempts(attempt, until: str, wait_s: int = 300):
         except Exception as error:  # noqa: BLE001 - the message must go out whatever broke
             problem = notify.redact(str(error) or type(error).__name__)
         typer.echo(f"{datetime.now(notify.IST):%H:%M} not ready: {problem}")
-        # a run takes about three minutes
-        ends = datetime.now(notify.IST) + timedelta(seconds=wait_s, minutes=3)
+        # a run on a cold disk takes about eight minutes
+        ends = datetime.now(notify.IST) + timedelta(seconds=wait_s, minutes=8)
         if not until or ends.strftime("%Y-%m-%d %H:%M") > f"{ends:%Y-%m-%d} {until}":
             return None, problem
         time.sleep(wait_s)
@@ -2038,7 +2038,7 @@ def orders_next(
     else:
         note = api._orders_message(payload)
         typer.echo(f"{next_friday:%a %d %b %Y}, saved\n{note.body}")
-    lines += api._rule_lines()
+    lines += api._or_none(api._rule_lines) or []
     last = live_rules.load_last(state_dir())
     if not last or last.get("stale") or (last.get("week") or "") < this_friday.isoformat():
         lines.append(

@@ -185,7 +185,8 @@ def test_total_market_topup_writes_real_bars_tagged_synthetic(total_market_csv, 
         _fake_creds(), total_market_csv, now=date(2026, 10, 2)
     )
 
-    assert sorted(seen_symbols) == ["NSE:NOSYMBOL-EQ", "NSE:RELIANCE-EQ", "NSE:TCS-EQ"]
+    # each stock once, and the one that gave nothing once more
+    assert sorted(seen_symbols) == ["NSE:NOSYMBOL-EQ"] * 2 + ["NSE:RELIANCE-EQ", "NSE:TCS-EQ"]
     assert result.symbols_updated == 2
     assert result.rows_written == 2
     assert result.symbols_skipped == ["NOSYMBOL"]
@@ -205,9 +206,7 @@ def test_total_market_topup_writes_real_bars_tagged_synthetic(total_market_csv, 
 
 def test_total_market_topup_returns_none_when_already_current(total_market_csv, monkeypatch):
     def seed(symbol, start, end, creds):  # noqa: ARG001
-        if "NOSYMBOL" in symbol:
-            return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
-        return _fake_ohlcv({"2026-10-02": 50.0})
+        return _fake_ohlcv({"2026-10-02": 50.0})  # every stock: one without it is asked again
 
     monkeypatch.setattr(fyers, "daily_ohlcv", seed)
     monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
