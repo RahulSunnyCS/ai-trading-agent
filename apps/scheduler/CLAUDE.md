@@ -234,7 +234,7 @@ day against the last 1 Apr / 1 Oct, and this year's rows; `MOMENTUM_DATA_DIR` ho
   scored favourite on today's code (one engine pass each, cached rankings), writes only
   `forward_scores.json` in the momentum state dir and sends nothing: the headline's score line is
   added to its 19:30 message, so the scheduler's own failure alert is the only Telegram it causes.
-- `momentum-history` (BL-001 Phase 4, Fri 22:00) runs `mbt verify history --send`: read-only on the catalog,
+- `momentum-history` (BL-001 Phase 4, Fri 22:00) runs `mbt verify history` (no message, `quiet`): read-only on the catalog,
   but in the `catalog` group because DuckDB will not open a read-only connection while another process
   writes. It `alertsItself`: a restated history is its own Telegram and exits 0 once Telegram took it (like
   `momentum-live-rules` on a breach), so the scheduler does not alert twice; an undelivered one exits 1 (the
@@ -262,3 +262,8 @@ bun run typecheck
 
 State: `SCHEDULER_STATE_DIR` (default `~/Library/Application Support/ai-trading-agent`,
 holds `scheduler.db` and `automation-settings.json`). Logs: `SCHEDULER_LOG_DIR` (default `~/Library/Logs/ai-trading-agent`).
+- **One Momentum message a week** (owner, 2026-12-25): `momentum-orders` (09:35 on `ORDER_DAY`: Friday,
+  or the last trading day before a holiday Friday) sends it, success or failure, by 10:00.
+  `momentum-next-orders` (Fri 22:15) speaks only on a problem. Every other Momentum job is `quiet`:
+  `alerts.ts` sends nothing for its failures or missed runs, which show on the Jobs page, in the
+  09:00 summary and in the Saturday digest.

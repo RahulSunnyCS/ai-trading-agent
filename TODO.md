@@ -986,3 +986,15 @@ Rebalancing lots only. Owner chose equal split for 20 Nov too (2026-11-19).
 | 3.50.2 | Phase 2: the equal-split planner design | claude→owner | Done 2026-11-19 (in the BL log) |
 | 3.50.3 | Phase 3: build (`MOMENTUM_LOT_RULE`, default `equal`), tests, UI, Guide | claude | Built 2026-11-19, not committed |
 | 3.50.4 | Phase 4: switch on, watch two Fridays | claude→owner | Planned |
+
+### 3.51 One Momentum message a week, and orders on complete data
+
+Owner (2026-12-25): one Momentum Telegram a week, two at most: next Friday's orders saved in the database the
+Friday before, and sent on the order day's morning by 10:00, or what went wrong.
+
+| # | Task | Owner | State |
+|---|---|---|---|
+| 3.51.1 | `momentum-next-orders` (Fri 22:15), `momentum-orders` at 09:35 on the order day, every other Momentum message off | claude | Built 2026-12-25, not merged |
+| 3.51.2 | Lot ledger: trades matched to any saved plan of the last 21 days, `transfer` events, `mbt lots assign 2`, the Journal ignores lot-to-lot corrections | claude | Built 2026-12-25, not merged |
+| 3.51.3 | Orders refused on incomplete stock data; the price fallback retries and fills missed sessions | claude | Built 2026-12-25, not merged |
+| 3.51.4 | Repair 7-11 and 21-24 Dec prices in the live database, re-plan the week of 25 Dec, restart the scheduler and the Momentum API | claude→owner | Waits for the owner |

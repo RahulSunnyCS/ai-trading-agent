@@ -2,10 +2,12 @@ import { CHECK_JOBS } from './checks/index.js';
 import {
   type DayRule,
   type Schedule,
+  addDays,
   everyDay,
   firstWeekdayOfMonth,
   onWeekdays,
   tradingDays,
+  weekdayOf,
 } from './schedule.js';
 
 /**
@@ -164,6 +166,12 @@ export interface Job {
    */
   alertsItself?: boolean;
   /**
+   * Owner, 2026-12-25: the scheduler sends no Telegram about this job (failed, missed or
+   * recovered). The Jobs page, the morning summary and the Saturday digest still show it, and
+   * `momentum-next-orders` tells the owner when next week's orders are affected.
+   */
+  quiet?: boolean;
+  /**
    * Write the run log to this fixed file (repo-relative) instead of
    * `<logDir>/<job>/<date>.log`. The Momentum dashboard reads the Friday jobs'
    * `data/launchd-weekly-*.log` for "when did it last run" — kept until that
@@ -189,9 +197,16 @@ const CONTRACT_NOTES_FIX =
   'cd packages/contract-notes && node run.js --dry-run  (the log names the account, session and PDF; after a fix, node run.js --day <day>)';
 
 const FRIDAY = onWeekdays(5);
-const THURSDAY = onWeekdays(4);
-/** Mondays that are trading days: nothing reads Kite on a Monday holiday. */
-const TRADING_MONDAY: DayRule = (day) => tradingDays(day) && onWeekdays(1)(day);
+/** The day a week's Momentum orders are placed: its Friday, or the last session before a holiday
+ * Friday (Thu 24 Dec 2026 for Fri 25 Dec). `holdings_store.order_day` is the Python side. */
+export const ORDER_DAY: DayRule = (day) => {
+  if (!tradingDays(day) || weekdayOf(day) > 5) return false;
+  for (let next = day; weekdayOf(next) < 5; ) {
+    next = addDays(next, 1);
+    if (tradingDays(next)) return false;
+  }
+  return true;
+};
 
 /**
  * The Fyers login reminder (`mbt token-remind`): silent when Fyers accepts today's token, else one
@@ -270,102 +285,53 @@ const BASE_JOBS: Job[] = [
   },
   fyersReminder('fyers-login-reminder', '08:05', 'morning', 1), // after ~09:05 the pick is near
   {
-    // BL-142: the 14:15 orders read the Kite holdings and free cash, and a Kite token dies at
-    // 06:00. When Kite is the holdings source and today has no valid login, Telegram the owner
-    // to log in, with a link to the hosted Broker logins page (a phone login works). Says nothing
-    // when the login is fine or Kite is not used.
-    id: 'kite-login-reminder',
-    description: 'Kite: remind to log in before the 14:15 orders',
-    schedule: { at: '13:30', on: FRIDAY, label: 'Fri 13:30' },
-    steps: [['uv', 'run', 'mbt', 'kite', 'remind', '--send']],
-    cwd: MOMENTUM,
-    timeoutMinutes: 5,
-    retries: 0,
-    retryDelayMinutes: 0,
-    catchUpHours: 0.5, // after ~14:00 a reminder comes too late for 14:15
-    group: 'catalog',
-    fixHint: 'cd packages/momentum-backtesting && uv run mbt kite login',
-  },
-  {
-    // The same on a trading Monday, before the open: Kite's holdings, free cash and fills.
-    id: 'kite-login-reminder-monday',
-    description: 'Kite: remind to log in before the Monday open',
-    schedule: { at: '08:45', on: TRADING_MONDAY, label: 'trading Mondays 08:45' },
-    steps: [['uv', 'run', 'mbt', 'kite', 'remind', '--send', '--when', 'monday']],
-    cwd: MOMENTUM,
-    timeoutMinutes: 5,
-    retries: 0,
-    retryDelayMinutes: 0,
-    catchUpHours: 0.5,
-    group: 'catalog',
-    fixHint: 'cd packages/momentum-backtesting && uv run mbt kite login',
-  },
-  {
-    // BL-051 Phase 3: the headline's orders before the close. With a signal delay of 1 the
-    // decision is already fixed by last Friday's ranks, so they can be placed at 14:15.
+    // Owner, 2026-12-25: the one Momentum message of the week, on the morning the orders are
+    // placed. The names were fixed and saved the Friday evening before (`momentum-next-orders`);
+    // this sizes them on this morning's Kite (logged in at 08:02) and prices. It tries again every
+    // five minutes, and by 10:00 says what is wrong instead. The scheduler's own timeout alert
+    // covers a run that hangs past that.
     id: 'momentum-orders',
-    description: 'Momentum: your orders for the headline favourite',
-    schedule: { at: '14:15', on: FRIDAY, label: 'Fri 14:15' },
-    steps: [['uv', 'run', 'mbt', 'orders', 'run', '--send']],
+    description: "Momentum: the order day's orders on this morning's Kite holdings",
+    schedule: { at: '09:35', on: ORDER_DAY, label: 'Fri 09:35 (the session before a holiday Fri)' },
+    steps: [['uv', 'run', 'mbt', 'orders', 'run', '--send', '--until', '10:00']],
     cwd: MOMENTUM,
-    timeoutMinutes: 20,
-    retries: 1,
-    retryDelayMinutes: 5,
-    catchUpHours: 1, // orders after ~15:15 are too late to place before the close
+    timeoutMinutes: 27,
+    retries: 0, // the command retries itself, and sends one message
+    retryDelayMinutes: 0,
+    catchUpHours: 5, // orders after ~14:35 leave little time to place them before the close
     group: 'catalog',
     alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-orders.log`,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt orders run',
   },
   {
-    // Owner, 2026-11-05: with a signal delay of 1 the names are fixed by last Friday's ranks, so
-    // Friday's orders can be shown the evening before. `mbt orders tentative` plans them exactly
-    // as the 14:15 run will (lots included) and writes only tentative_orders.json in the state
-    // dir: no orders row, no lot booking, no pending lot. One Telegram, headed tentative; This
-    // week shows the plan until Friday's real orders exist. Kite logs in with the 08:02 morning login every trading day,
-    // so the holdings are usually as last read; the plan says so.
-    id: 'momentum-orders-tentative',
-    description: "Momentum: Friday's orders planned early (tentative), nothing saved",
-    schedule: { at: '18:30', on: THURSDAY, label: 'Thu 18:30' },
-    steps: [['uv', 'run', 'mbt', 'orders', 'tentative', '--send']],
-    cwd: MOMENTUM,
-    timeoutMinutes: 20,
-    retries: 1,
-    retryDelayMinutes: 10,
-    catchUpHours: 12, // any time before Friday morning is still early
-    group: 'catalog',
-    // the CLI sends no alert on an uncaught failure: the scheduler's failure alert is the one
-    alertsItself: false,
-    fixHint: 'cd packages/momentum-backtesting && uv run mbt orders tentative --send',
-  },
-  {
     id: 'momentum-preview',
     description: 'Momentum weekly preview on live prices',
     schedule: { at: '14:40', on: FRIDAY, label: 'Fri 14:40' },
-    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'preview']],
+    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'preview', '--no-send']],
     cwd: MOMENTUM,
     timeoutMinutes: 30,
     retries: 1,
     retryDelayMinutes: 5,
     catchUpHours: 0.5, // a preview after ~15:15 is too late to trade on
     group: 'catalog',
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-preview.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt weekly --run preview',
   },
   {
     id: 'momentum-final',
     description: 'Momentum weekly final signal',
     schedule: { at: '16:45', on: FRIDAY, label: 'Fri 16:45' },
-    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'final']],
+    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'final', '--no-send']],
     cwd: MOMENTUM,
     timeoutMinutes: 45,
     retries: 1,
     retryDelayMinutes: 10,
     catchUpHours: 48,
     group: 'catalog',
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-final.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt weekly --run final',
   },
   {
@@ -387,6 +353,7 @@ const BASE_JOBS: Job[] = [
         'custom_index',
         '--only-dataset',
         'broad',
+        '--no-send',
       ],
     ],
     cwd: MOMENTUM,
@@ -397,6 +364,7 @@ const BASE_JOBS: Job[] = [
     group: 'catalog',
     needs: ['home', 'gui'],
     logFile: `${MOMENTUM}/data/launchd-weekly-stock-ingest.log`,
+    quiet: true,
     fixHint:
       'cd packages/momentum-backtesting && uv run mbt stocks sync && uv run mbt weekly --run final --only-dataset stock --only-dataset custom_index --only-dataset broad',
   },
@@ -417,21 +385,22 @@ const BASE_JOBS: Job[] = [
     retryDelayMinutes: 15,
     catchUpHours: 48,
     group: 'catalog',
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt journal score',
   },
   {
     id: 'momentum-journal-check',
     description: "Check this week's forward journal recorded every favourite",
     schedule: { at: '21:00', on: FRIDAY, label: 'Fri 21:00' },
-    steps: [['uv', 'run', 'mbt', 'journal', 'check', '--send']],
+    steps: [['uv', 'run', 'mbt', 'journal', 'check']],
     cwd: MOMENTUM,
     timeoutMinutes: 15,
     retries: 1,
     retryDelayMinutes: 10,
     catchUpHours: 48,
     group: 'catalog',
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-journal-check.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt journal check --send',
   },
   {
@@ -439,7 +408,7 @@ const BASE_JOBS: Job[] = [
     description:
       "Check the owner's live-money rules (drawdown, trailing, money gate) against the followed money",
     schedule: { at: '21:30', on: FRIDAY, label: 'Fri 21:30' },
-    steps: [['uv', 'run', 'mbt', 'live-rules', 'check', '--send']],
+    steps: [['uv', 'run', 'mbt', 'live-rules', 'check']],
     cwd: MOMENTUM,
     // Runs the four frozen configs through the latest week, like `mbt search track`.
     timeoutMinutes: 30,
@@ -447,9 +416,8 @@ const BASE_JOBS: Job[] = [
     retryDelayMinutes: 15,
     catchUpHours: 48,
     group: 'catalog',
-    // The command sends its own message, including when it cannot run or the data is stale.
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-live-rules.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt live-rules check --send',
   },
   {
@@ -459,18 +427,33 @@ const BASE_JOBS: Job[] = [
     // After the 19:30 stock sync and the evening's other catalog jobs. Read-only on the
     // catalog (it writes only its baseline file in the Momentum state folder).
     schedule: { at: '22:00', on: FRIDAY, label: 'Fri 22:00' },
-    steps: [['uv', 'run', 'mbt', 'verify', 'history', '--send']],
+    steps: [['uv', 'run', 'mbt', 'verify', 'history']],
     cwd: MOMENTUM,
     timeoutMinutes: 15,
     retries: 1,
     retryDelayMinutes: 10,
     catchUpHours: 48,
     group: 'catalog',
-    // A restated history is its own Telegram and exits 0 once Telegram took it; an undelivered
-    // one exits 1 (retried, red on the Jobs page), and a check that cannot run sends its own
-    // message and exits 1.
-    alertsItself: true,
+    // A restated history exits 1: red on the Jobs page until it is accepted.
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt verify history --send',
+  },
+  {
+    // Owner, 2026-12-25: with a signal delay of 1 tonight's ranks fix next Friday's trades, so
+    // they are calculated and saved now, after every other Friday job. Sends nothing when all is
+    // well; one message when they could not be calculated or a live-money rule needs the owner.
+    id: 'momentum-next-orders',
+    description: "Momentum: next Friday's orders calculated and saved in the database",
+    schedule: { at: '22:15', on: FRIDAY, label: 'Fri 22:15' },
+    steps: [['uv', 'run', 'mbt', 'orders', 'next', '--send']],
+    cwd: MOMENTUM,
+    timeoutMinutes: 30,
+    retries: 0, // each try would send its own message
+    retryDelayMinutes: 0,
+    catchUpHours: 48,
+    group: 'catalog',
+    alertsItself: true,
+    fixHint: 'cd packages/momentum-backtesting && uv run mbt orders next',
   },
   {
     id: 'options-rotation-pick',

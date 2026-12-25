@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { alertMissedAll, alertResult } from '../alerts.js';
 import { allBuiltins } from '../builtins.js';
 import { parseDotenv } from '../env.js';
-import { JOBS } from '../jobs.js';
+import type { History } from '../history.js';
+import { JOBS, type Job } from '../jobs.js';
+import type { RunResult } from '../runner.js';
 import { istAt, istDay, nextDue, onWeekdays, previousDue, tradingDays } from '../schedule.js';
 
 const morning = { at: '08:00', on: tradingDays, label: '' };
@@ -317,7 +320,7 @@ describe('Angel One login check', () => {
     expect(angel?.alertsItself).toBeFalsy();
   });
 
-  it('has 34 jobs', () => {
+  it('has 32 jobs', () => {
     // BL-141: + live-capture, live-capture-retry; BL-143: + trade-monitor; BL-168: + contract-notes, contract-notes-retry, contract-notes-capital; + contract-notes-retry-1030, -1530
     // BL-012: + check-expiry-calendar (Y4), check-blocked-dates (Y3), universe-refresh-reminder (S3)
     // BL-024: + momentum-journal-score
@@ -326,6 +329,7 @@ describe('Angel One login check', () => {
     // BL-203: + rotation-live-board
     // BL-197 Phase 2: + algotest-activate, - algotest-deploy, - algotest-topup
     // owner 2026-11-05: + momentum-orders-tentative (Thu 18:30)
+    // owner 2026-12-25: - momentum-orders-tentative, - kite-login-reminder, -monday; + momentum-next-orders
     // BL-148 Phase 4: + mcx-collect (weekdays 23:31)
     // BL-219: + mcx-forward-spread (weekdays 18:00), mcx-forward-score (Tue-Sat 01:30)
     // BL-234 Phase 1: - 7 daily checks (9 become 2 suites), - 3 contract-notes retries
@@ -335,7 +339,7 @@ describe('Angel One login check', () => {
     // BL-234 Phase 3: - options-evening, options-rotation-result, options-rotation-t1-update,
     // algotest-evening, quantiply-evening (5 become the evening chain)
     // BL-242 (main): + mcx-forward-spread-silver (weekdays 17:05)
-    expect(JOBS).toHaveLength(34);
+    expect(JOBS).toHaveLength(32);
   });
 });
 
@@ -415,13 +419,40 @@ describe('login reminders (phone login)', () => {
     expect(recheck?.notAfter).toBe('15:45');
     expect(byId('fyers-login-recheck')).toBeUndefined();
   });
-  it('reminds about Kite on trading Mondays at 08:45 with the Monday wording', () => {
-    const job = byId('kite-login-reminder-monday');
-    expect(job?.schedule.at).toBe('08:45');
-    expect(job?.steps[0]).toContain('monday');
-    expect(job?.schedule.on('2026-10-26')).toBe(true); // a Monday
-    expect(job?.schedule.on('2026-10-30')).toBe(false); // a Friday
-    expect(byId('kite-login-reminder')?.schedule.on('2026-10-30')).toBe(true);
+});
+
+describe('one Momentum message a week (owner, 2026-12-25)', () => {
+  const momentum = JOBS.filter((j) => j.id.startsWith('momentum-'));
+
+  it('makes the orders on Friday, or on the last session before a holiday Friday', () => {
+    const on = JOBS.find((j) => j.id === 'momentum-orders')?.schedule.on;
+    expect(on?.('2026-12-18')).toBe(true); // Friday
+    expect(on?.('2026-12-17')).toBe(false); // Thursday
+    expect(on?.('2026-12-25')).toBe(false); // Christmas, a Friday
+    expect(on?.('2026-12-24')).toBe(true); // the session before it
+    expect(on?.('2026-12-23')).toBe(false);
+    expect(on?.('2026-12-26')).toBe(false); // Saturday
+  });
+
+  it('lets only the orders and the Friday-evening plan message the owner', () => {
+    const loud = momentum.filter((j) => !j.quiet).map((j) => j.id);
+    expect(loud.sort()).toEqual(['momentum-next-orders', 'momentum-orders']);
+    for (const job of momentum.filter((j) => j.quiet)) {
+      expect(job.steps.flat()).not.toContain('--send');
+      if (job.steps.flat().includes('weekly')) expect(job.steps.flat()).toContain('--no-send');
+    }
+    // the command retries inside itself: a scheduler retry would send a second message
+    for (const job of momentum.filter((j) => !j.quiet)) expect(job.retries).toBe(0);
+  });
+
+  it('sends nothing about a quiet job, failed or missed', async () => {
+    const texts: string[] = [];
+    const sink = async (text: string) => void texts.push(text);
+    const quiet = momentum.find((j) => j.quiet) as Job;
+    const failed = { ok: false, exitCode: 124, attempts: 1 } as RunResult;
+    await alertResult(sink, quiet, failed, {} as History);
+    await alertMissedAll(sink, [{ job: quiet, slot: new Date() }]);
+    expect(texts).toEqual([]);
   });
 });
 
@@ -431,8 +462,7 @@ describe('forward-journal score (BL-024 Phases 2-3)', () => {
     expect(job?.schedule.at).toBe('20:30');
     expect(job?.group).toBe('catalog');
     expect(job?.steps).toEqual([['uv', 'run', 'mbt', 'journal', 'score']]);
-    // it sends nothing itself, so the scheduler alerts a failure
-    expect(job?.alertsItself).toBeFalsy();
+    expect(job?.quiet).toBe(true);
   });
 });
 
@@ -440,9 +470,9 @@ describe('momentum history check (BL-001 Phase 4)', () => {
   const job = JOBS.find((j) => j.id === 'momentum-history');
   const friday = '2026-10-30';
 
-  it('runs mbt verify history --send on Fridays, after the 19:30 stock sync has had its time', () => {
+  it('runs mbt verify history on Fridays, after the 19:30 stock sync has had its time', () => {
     const ingest = JOBS.find((j) => j.id === 'momentum-stock-ingest');
-    expect(job?.steps).toEqual([['uv', 'run', 'mbt', 'verify', 'history', '--send']]);
+    expect(job?.steps).toEqual([['uv', 'run', 'mbt', 'verify', 'history']]);
     expect(job?.cwd).toBe('packages/momentum-backtesting');
     expect(job?.schedule.on(friday)).toBe(true);
     expect(job?.schedule.on('2026-10-29')).toBe(false); // Thursday
@@ -460,8 +490,8 @@ describe('momentum history check (BL-001 Phase 4)', () => {
       expect(JOBS.find((j) => j.id === id)?.group).toBe('catalog');
   });
 
-  it('sends its own alerts, so the scheduler never repeats one', () => {
-    expect(job?.alertsItself).toBe(true);
+  it('is quiet: a change is a failed run on the Jobs page', () => {
+    expect(job?.quiet).toBe(true);
   });
 });
 

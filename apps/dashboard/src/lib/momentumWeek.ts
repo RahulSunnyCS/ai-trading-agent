@@ -59,6 +59,11 @@ export function istDay(instant: Date | string): string {
   return new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** The day `days` before a YYYY-MM-DD day. */
+function daysBefore(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Minutes since IST midnight of an instant. */
 function istMinutes(instant: Date): number {
   const shifted = new Date(instant.getTime() + IST_OFFSET_MS);
@@ -88,13 +93,15 @@ export function timeline(status: MomentumWeeklyStatus, now: Date): TimelineStep[
       at === null
         ? item.when
         : `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
-    const ran = item.last_ran_at !== null && istDay(item.last_ran_at) >= friday;
+    // The orders run on the week's last trading day, which is before a holiday Friday.
+    const since = item.run === 'orders' ? daysBefore(friday, 4) : friday;
+    const ran = item.last_ran_at !== null && istDay(item.last_ran_at) >= since;
     // A log is written when a run fails too: only the scheduler's exit code says it worked.
     const failed =
       item.last_exit_code != null &&
       item.last_exit_code !== 0 &&
       item.last_exit_at != null &&
-      istDay(item.last_exit_at) >= friday;
+      istDay(item.last_exit_at) >= since;
     let state: StepState;
     let minutesToGo: number | null = null;
     if (failed) {

@@ -1906,6 +1906,44 @@ orders_app = typer.Typer(
 app.add_typer(orders_app, name="orders")
 
 
+def _sync_broker() -> None:
+    """Read the broker's holdings when the orders are planned against them; raises when it cannot
+    be read (`holdings_sync.LOGIN_ERRORS`, RuntimeError)."""
+    from . import holdings_store, holdings_sync
+    from .db_read import open_catalog
+
+    with open_catalog() as con:
+        source = holdings_store.settings(con, holdings_store.owner())["holdings_source"]
+    if source in ("fyers", "kite"):
+        try:
+            holdings_sync.sync(source)
+        except (*holdings_sync.LOGIN_ERRORS, RuntimeError) as error:
+            raise RuntimeError(
+                f"{source.title()} holdings could not be read ({type(error).__name__}: {error})"
+            ) from error
+
+
+def _attempts(attempt, until: str, wait_s: int = 300):
+    """`attempt()` again every `wait_s` until it works or another try would start too late to end by
+    `until` (HH:MM IST; "" = one try): (result, None) or (None, the last problem)."""
+    import time
+    from datetime import datetime, timedelta
+
+    from . import notify
+
+    while True:
+        try:
+            return attempt(), None
+        except Exception as error:  # noqa: BLE001 - the message must go out whatever broke
+            problem = notify.redact(str(error) or type(error).__name__)
+        typer.echo(f"{datetime.now(notify.IST):%H:%M} not ready: {problem}")
+        # a run takes about three minutes
+        ends = datetime.now(notify.IST) + timedelta(seconds=wait_s, minutes=3)
+        if not until or ends.strftime("%Y-%m-%d %H:%M") > f"{ends:%Y-%m-%d} {until}":
+            return None, problem
+        time.sleep(wait_s)
+
+
 @orders_app.command("run")
 def orders_run(
     send: bool = typer.Option(False, help="Also send the summary to Telegram."),
@@ -1920,80 +1958,106 @@ def orders_run(
     favourite: str = typer.Option(
         "", help="Plan for this favourite (id or part of its name) instead of the headline."
     ),
-) -> None:
-    """Fri 14:15 (scheduler job `momentum-orders`): the headline's orders for this Friday against
-    the paper portfolio or the synced Fyers holdings, saved for This week. Never trades."""
-    from . import api, holdings_store, holdings_sync, notify
-    from .config import load_repo_env
-    from .db_read import open_catalog
-
-    load_repo_env()
-    if sync:
-        with open_catalog() as con:
-            source = holdings_store.settings(con, holdings_store.owner())["holdings_source"]
-        if source in ("fyers", "kite"):
-            broker = source.title()
-            try:
-                holdings_sync.sync(source)
-            except (*holdings_sync.LOGIN_ERRORS, RuntimeError) as error:
-                message = notify.redact(f"{type(error).__name__}: {error}")
-                typer.echo(f"orders: could not read the {broker} holdings: {message}")
-                if send:
-                    notify.send(
-                        notify.Notification(
-                            "momentum-orders",
-                            "error",
-                            f"Your orders: {broker} holdings could not be read",
-                            f"{message}\nLog in again (Broker logins), then: mbt orders run --send",
-                            type="momentum.problem",
-                        )
-                    )
-                raise typer.Exit(1) from error
-    payload = api._compute_orders(
-        "manual" if fresh or favourite else "scheduled",
-        start_fresh=fresh,
-        favourite=favourite or None,
-    )
-    note = api._orders_message(payload)
-    typer.echo(f"{note.title}\n{note.body}")
-    if send:
-        notify.send(note)
-
-
-@orders_app.command("tentative")
-def orders_tentative(
-    send: bool = typer.Option(False, help="Also send the summary to Telegram."),
-    sync: bool = typer.Option(
-        True, help="Read the broker's holdings first when the source is 'fyers' or 'kite'."
+    until: str = typer.Option(
+        "", help="Keep trying until this time (HH:MM IST), then say what is wrong. Default: once."
     ),
 ) -> None:
-    """Thu 18:30 (scheduler job `momentum-orders-tentative`): Friday's orders planned early. With a
-    signal delay of 1 the names are fixed by last Friday's ranks, so the plan the 14:15 run will
-    make can be shown the evening before. Writes only tentative_orders.json in the state dir: no
-    orders row, no lot booking, no pending lot. A broker that cannot be read (Kite logs in on
-    every trading day, but a failed login) is noted and the last snapshot used. Never trades."""
-    from . import api, holdings_store, holdings_sync, notify
+    """The order day's morning (scheduler job `momentum-orders`: Friday 09:35, or the last session
+    before a holiday Friday): the headline's orders for the week against today's Kite holdings,
+    saved for This week. One Telegram either way: the orders, or by `--until` why there are none.
+    Never trades."""
+    from datetime import datetime, timedelta
+
+    from . import api, notify
     from .config import load_repo_env
-    from .db_read import open_catalog
+    from .weekly import week_ending_on_or_before
 
     load_repo_env()
-    if sync:
-        with open_catalog() as con:
-            source = holdings_store.settings(con, holdings_store.owner())["holdings_source"]
-        if source in ("fyers", "kite"):
-            try:
-                holdings_sync.sync(source)
-            except (*holdings_sync.LOGIN_ERRORS, RuntimeError) as error:
-                message = notify.redact(f"{type(error).__name__}: {error}")
-                typer.echo(
-                    f"orders: could not read the {source.title()} holdings ({message}); "
-                    "planning on the last snapshot"
-                )
-    payload = api.tentative_orders()
-    note = api._tentative_message(payload)
+
+    def attempt() -> dict:
+        if sync:
+            _sync_broker()
+        payload = api._compute_orders(
+            "manual" if fresh or favourite else "scheduled",
+            start_fresh=fresh,
+            favourite=favourite or None,
+        )
+        if payload.get("plan") is None:
+            raise RuntimeError(payload.get("reason") or payload.get("error") or "no orders")
+        return payload
+
+    payload, problem = _attempts(attempt, until)
+    if payload is None:
+        week = week_ending_on_or_before(datetime.now(notify.IST).date() + timedelta(days=6))
+        note = api.orders_problem_message(problem, week.isoformat())
+    else:
+        note = api.order_day_message(payload)
     typer.echo(f"{note.title}\n{note.body}")
     if send:
         notify.send(note)
+    if payload is None:
+        raise typer.Exit(1)
+
+
+@orders_app.command("next")
+def orders_next(
+    send: bool = typer.Option(
+        False, help="Send one Telegram, only when something needs the owner."
+    ),
+) -> None:
+    """Friday 22:15 (scheduler job `momentum-next-orders`), after the evening's data: next Friday's
+    orders, already fixed by tonight's ranks (signal delay 1), calculated and saved in the database
+    (`momentum_planned_orders`). Silent when all is well. One message when they could not be
+    calculated, or a live-money rule was hit or not checked this week. No orders row, no lot
+    booking. Never trades."""
+    from datetime import datetime, timedelta
+
+    from . import api, live_rules, notify
+    from .config import load_repo_env
+    from .this_week import state_dir
+    from .weekly import week_ending_on_or_before
+
+    load_repo_env()
+    today = datetime.now(notify.IST).date()
+    this_friday = week_ending_on_or_before(today)
+    next_friday = this_friday + timedelta(days=7)
+
+    def attempt() -> dict:
+        payload = api.tentative_orders(week=next_friday)
+        if payload.get("plan") is None:
+            raise RuntimeError(payload.get("reason") or payload.get("error") or "no orders")
+        return payload
+
+    payload, problem = _attempts(attempt, "")
+    lines = []
+    if payload is None:
+        lines.append(
+            f"The orders for {next_friday:%a %d %b} could not be calculated: {problem}\n"
+            "Check the Friday jobs (Operations > Jobs), then: mbt orders next"
+        )
+    else:
+        note = api._orders_message(payload)
+        typer.echo(f"{next_friday:%a %d %b %Y}, saved\n{note.body}")
+    lines += api._rule_lines()
+    last = live_rules.load_last(state_dir())
+    if not last or last.get("stale") or (last.get("week") or "") < this_friday.isoformat():
+        lines.append(
+            "The live-money rules were not checked on this week's data: mbt live-rules check"
+        )
+    if lines:
+        typer.echo("\n".join(lines))
+        if send:
+            notify.send(
+                notify.Notification(
+                    "momentum-next-orders",
+                    "warn",
+                    "Momentum needs you before next week's orders",
+                    "\n".join(lines),
+                    type="momentum.problem",
+                )
+            )
+    if payload is None:
+        raise typer.Exit(1)
 
 
 lots_app = typer.Typer(
@@ -2165,8 +2229,8 @@ def kite_auto_login_cmd(
 KITE_REMINDERS = {
     # when -> (title, why)
     "friday": (
-        "Log in to Kite before 14:15",
-        "Your orders at 14:15 read your Kite holdings and free cash.",
+        "Log in to Kite before 09:35",
+        "Your orders at 09:35 read your Kite holdings and free cash.",
     ),
     "monday": (
         "Log in to Kite before the open",
@@ -3574,15 +3638,15 @@ def live_rules_check(
                 type=None if report.breached or report.simulated else live_rules.NOTIFY_TYPE,
             )
         )
-        if not simulate:
-            # The Favourites table's since-start figures ride on this Friday job; a failure here
-            # leaves the last stored figures and never changes the check's own result.
-            try:
-                from . import since_start
+    if not simulate:
+        # The Favourites table's since-start figures ride on this Friday job; a failure here
+        # leaves the last stored figures and never changes the check's own result.
+        try:
+            from . import since_start
 
-                since_start.refresh(echo=typer.echo)
-            except Exception as error:
-                typer.echo(f"since-start refresh failed (kept the last figures): {error}")
+            since_start.refresh(echo=typer.echo)
+        except Exception as error:
+            typer.echo(f"since-start refresh failed (kept the last figures): {error}")
 
 
 since_start_app = typer.Typer(

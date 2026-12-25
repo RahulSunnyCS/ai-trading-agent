@@ -170,6 +170,43 @@ def _note_beyond(planned: dict[str, dict[str, float]] | None) -> str | None:
     return "beyond the planned orders" if planned else None
 
 
+def _asks(plan: dict[str, dict[str, float]], symbol: str) -> list[str]:
+    """The lots `plan` told to trade `symbol`."""
+    return [sid for sid, p in plan.items() if abs(p.get(symbol, 0.0)) > EPS]
+
+
+def _net(plan: dict[str, dict[str, float]], symbol: str, delta: float) -> bool:
+    """Whether `plan`'s one order for `symbol` (its lots netted) is exactly `delta` shares."""
+    return abs(delta - sum(p.get(symbol, 0.0) for p in plan.values())) < EPS
+
+
+def _wants(
+    plans: list[dict[str, dict[str, float]]], order: list[str], symbol: str
+) -> list[tuple[str, float]]:
+    """What each plan in turn told each lot to trade of `symbol` (signed shares)."""
+    return [(sid, p[sid].get(symbol, 0.0)) for p in plans for sid in order if sid in p]
+
+
+def unbooked(
+    planned: dict[str, dict[str, float]], events: list[dict[str, Any]], made_at: str
+) -> dict[str, dict[str, float]]:
+    """What is left of a saved plan made at `made_at`: its trades less the shares booked to the
+    same lot, stock and direction since (`events`: `history`), so an old plan claims nothing
+    twice."""
+    done: dict[tuple[str, str, bool], float] = {}
+    for e in events:
+        if str(e["at"]) > made_at:
+            key = (e["sleeve_id"], e["symbol"], e["delta"] > 0)
+            done[key] = done.get(key, 0.0) + abs(float(e["delta"]))
+    left: dict[str, dict[str, float]] = {}
+    for sid, trades in planned.items():
+        for symbol, qty in trades.items():
+            rest = abs(qty) - done.get((sid, symbol, qty > 0), 0.0)
+            if rest > EPS:
+                left.setdefault(sid, {})[symbol] = rest if qty > 0 else -rest
+    return left
+
+
 def reconcile(
     held: dict[str, float],
     ledger: dict[str, dict[str, float]],
@@ -178,6 +215,7 @@ def reconcile(
     planned: dict[str, dict[str, float]] | None = None,
     ignore: set[str] | frozenset[str] = frozenset(),
     book_transfers: bool = True,
+    earlier: list[dict[str, dict[str, float]]] | None = None,
 ) -> Reconciled:
     """Book what changed in Kite's holdings (`held`: base symbol -> shares, the strategy's names
     only) to the lots.
@@ -196,7 +234,13 @@ def reconcile(
 
     `book_transfers`: book a move between lots whose orders netted to nothing (kind `transfer`:
     no trade stands behind it, so forward fills skip it). The caller turns it off on the day the
-    plan was made, when a replan that follows would otherwise see the lots already moved."""
+    plan was made, when a replan that follows would otherwise see the lots already moved.
+
+    `earlier`: older saved plans, newest first, less what was booked since each (`unbooked`). A
+    replan replaces `planned`, but the owner may have traded the one before it (2026-11-20: orders
+    made again at 22:17 dropped a stock bought at 15:17). A plan whose orders for the stock net to
+    exactly the change is used first, then `planned`, then these; a lot never gets more than the
+    most any one plan told it to trade."""
     result = Reconciled()
     plan = planned or {}
     note = _note_beyond(plan)
@@ -232,14 +276,22 @@ def reconcile(
                     )
                 result.settled.append(symbol)
             continue
+        # The plan the owner traded: the first one whose orders for this stock are exactly the
+        # change, else the last one. The others follow, for what it leaves.
+        plans = [plan, *(earlier or [])]
+        exact = next((p for p in plans if _asks(p, symbol) and _net(p, symbol, delta)), None)
+        if exact is not None:
+            plans = [exact, *(p for p in plans if p is not exact)]
+            involved = _asks(exact, symbol)
+        traded = plans[0]
         # One order a stock: the orders asked for the lots' trades netted (lot 2 buys 73 while lot
         # 1 sells 20: BUY 53). When Kite moved by exactly that, every lot did what it was told.
-        if len(involved) > 1 and abs(delta - sum(plan[sid][symbol] for sid in involved)) < EPS:
+        if len(involved) > 1 and _net(traded, symbol, delta):
             full = [
-                (sid, plan[sid][symbol])
+                (sid, traded[sid][symbol])
                 for sid in involved
-                if plan[sid][symbol] > 0
-                or ledger.get(sid, {}).get(symbol, 0.0) + plan[sid][symbol] > -EPS
+                if traded[sid][symbol] > 0
+                or ledger.get(sid, {}).get(symbol, 0.0) + traded[sid][symbol] > -EPS
             ]
             if len(full) == len(involved):
                 for sid, qty in full:
@@ -247,17 +299,21 @@ def reconcile(
                         {"sleeve_id": sid, "symbol": symbol, "delta": qty, "kind": "attributed"}
                     )
                 continue
-        order = sorted(set(plan) | set(ledger), key=lambda sid: (sid != pending_id, sid))
+        named = {sid for p in plans for sid in p} | set(ledger)
+        order = sorted(named, key=lambda sid: (sid != pending_id, sid))
+        taken: dict[str, float] = {}  # shares booked to each lot so far, for this symbol
         if delta > 0:
             left = delta
-            for sid in order:
-                want = plan.get(sid, {}).get(symbol, 0.0)
+            for sid, asked in _wants(plans, order, symbol):
+                want = asked - taken.get(sid, 0.0)
                 if want > EPS and left > EPS:
                     take = min(left, want)
-                    result.events.append(
-                        {"sleeve_id": sid, "symbol": symbol, "delta": take, "kind": "attributed"}
-                    )
+                    taken[sid] = taken.get(sid, 0.0) + take
                     left -= take
+            for sid, take in taken.items():
+                result.events.append(
+                    {"sleeve_id": sid, "symbol": symbol, "delta": take, "kind": "attributed"}
+                )
             if left > EPS:
                 if pending_id and symbol in allowed.get(pending_id, set()):
                     event = {
@@ -279,15 +335,17 @@ def reconcile(
                     )
             continue
         left = -delta
-        for sid in order:
-            want = -plan.get(sid, {}).get(symbol, 0.0)
-            have = ledger.get(sid, {}).get(symbol, 0.0)
+        for sid, asked in _wants(plans, order, symbol):
+            want = -asked - taken.get(sid, 0.0)
+            have = ledger.get(sid, {}).get(symbol, 0.0) - taken.get(sid, 0.0)
             if want > EPS and have > EPS and left > EPS:
                 take = min(left, want, have)
-                result.events.append(
-                    {"sleeve_id": sid, "symbol": symbol, "delta": -take, "kind": "attributed"}
-                )
+                taken[sid] = taken.get(sid, 0.0) + take
                 left -= take
+        for sid, take in taken.items():
+            result.events.append(
+                {"sleeve_id": sid, "symbol": symbol, "delta": -take, "kind": "attributed"}
+            )
         if left < EPS:
             continue
         remaining = {sid: lot[symbol] for sid, lot in ledger.items() if lot.get(symbol, 0) > EPS}

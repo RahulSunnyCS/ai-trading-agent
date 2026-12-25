@@ -8,14 +8,14 @@ lot's due week to the Kite contract-note fills and gives every stock a status; t
 - **Only real trades:** a block lists what the contract notes show was bought or sold, never
   what the strategy suggested (owner, 2026-11-03). A stock the orders asked for and that was not
   traded is only counted (`not_traded`), for the status.
-- **Status:** `done` when every stock the signal or the 14:15 orders asked for was traded,
+- **Status:** `done` when every stock the signal or the week's orders asked for was traded,
   `partly done` when some were, `waiting for notes` when none were and the notes for the first
   session after the Friday are not in yet (a lot is often bought on the Monday), `not done`
   otherwise.
 - **Missed weeks:** a `not done` week says where it was folded in: the lot's next due week. Orders
   are not changed: a lot rebalances in full the next time it is due (owner, 2026-11-02).
 - **Holding after:** the lot's shares from the ledger before that Friday, plus that week's fills.
-- **Every trade of the week:** a block covers its Friday 14:00 to the next Friday 14:00 and also
+- **Every trade of the week:** a block covers its week (`week_opens` to the next one's) and also
   lists the fills no lot's orders claim (owner, 2026-11-02: the log shows whatever was bought or
   sold that week, in the strategy or not), as `outside` lines. They count in the week's bought and
   sold, never in the lot's status or holding.
@@ -34,6 +34,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from .forward_score import IST
+from .holdings_store import week_opens
 
 DONE, PARTLY, WAITING, NOT_DONE = "done", "partly done", "waiting for notes", "not done"
 #: A week no lot was due, shown because the account traded in it.
@@ -44,7 +45,7 @@ TRADED = {"done", "shares differ", "extra"}
 OUTSIDE = "outside"
 #: Ledger events that are not a booking of fills (`seed` and `attributed` book what Kite showed
 #: after trades, which the week's fills already count): an owner's own correction.
-CORRECTIONS = {"assigned", "manual"}
+CORRECTIONS = {"assigned", "manual", "transfer"}
 #: A day's contract note is in the mailbox by this hour (IST); a read before it does not cover
 #: that day's trades.
 NOTE_HOUR = 21
@@ -103,11 +104,12 @@ def _lines(rebalance: dict) -> list[dict]:
 
 
 def _friday_of(day: str, time: str | None) -> str:
-    """The Friday whose week (its 14:00 to the next Friday's 14:00) holds this moment."""
+    """The Friday whose week (`week_opens` to the next one's) holds this moment. An order day can be
+    the Thursday before a holiday Friday, so the coming Friday is looked at first."""
     when = date.fromisoformat(day)
-    back = (when.weekday() - 4) % 7  # days since the last Friday (0 on a Friday)
-    friday = when - timedelta(days=back)
-    if back == 0 and (time or "00:00") < "14:00":
+    friday = when + timedelta(days=(4 - when.weekday()) % 7)  # this or the coming one
+    moment = f"{day}T{time or '00:00'}"
+    while moment < week_opens(friday.isoformat()):
         friday -= timedelta(weeks=1)
     return friday.isoformat()
 
@@ -219,10 +221,10 @@ def _status(rows: list[dict], final: bool) -> str:
 
 
 def _holding(events: list[dict], sleeve_id: str, week: str, lines: list[dict]) -> list[dict]:
-    """The lot's shares booked before that Friday's 14:00, plus the week's fills."""
+    """The lot's shares booked before that week opened (`week_opens`), plus the week's fills."""
     shares: dict[str, float] = defaultdict(float)
     for event in events:
-        if event["sleeve_id"] == sleeve_id and str(event["at"]) < f"{week}T14:00":
+        if event["sleeve_id"] == sleeve_id and str(event["at"]) < week_opens(week):
             shares[event["symbol"]] += float(event["delta"])
     for line in lines:
         if line["status"] in TRADED and line["shares"]:
@@ -243,7 +245,7 @@ def _lots_now(blocks: list[dict], events: list[dict]) -> dict[str, float]:
     for event in events:
         block = newest.get(event["sleeve_id"])
         if block is None or (
-            event.get("kind") in CORRECTIONS and str(event["at"]) >= f"{block['week']}T14:00"
+            event.get("kind") in CORRECTIONS and str(event["at"]) >= week_opens(block["week"])
         ):
             held[event["symbol"]] += float(event["delta"])
     return held

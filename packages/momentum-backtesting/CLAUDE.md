@@ -276,7 +276,7 @@ trades to before W+1's, so it carries W's costs like the live figure). Groups co
 `realised/`), books fills to lots FIFO per symbol against the ledger's events then the pending
 plan (`momentum_lot_state.planned`, `NOT_BOOKED`), and reconciles each due week of a lot
 (`rebalance.on_cadence` from the paper start; a lot with nothing booked before it is new, bought
-from cash) against its journal row and that Friday's 14:15 orders: first-day fills against raw
+from cash) against its journal row and that week's orders: first-day fills against raw
 Friday close / next open / the orders' price in bps, later fills counted as top-ups, charges from
 the note shared by value against the engine's rates without slippage. `forward_run.py` wires both
 to the data (lazy `api` import; the catalog open only for the reads): `mbt journal score` stores
@@ -557,7 +557,7 @@ contract, not a shared service).
   `engine`'s itemised rates, no brokerage). `holdings_store` keeps per-owner settings (`MOMENTUM_OWNER`,
   default `rahul`; paper capital ₹1 lakh), holdings snapshots (Fyers `fyers.holdings`, read-only,
   or pasted), holding rules and the orders made (trading-data migration 012). `api._compute_orders`
-  is the body of `mbt orders run [--send]` (scheduler job `momentum-orders`, Fri 14:15) and of
+  is the body of `mbt orders run [--send]` (scheduler job `momentum-orders`, 09:35 on the week's order day: Friday, or the last trading day before a holiday Friday; `--until 10:00` keeps trying and sends one message either way) and of
   `POST /api/orders/run` (`mbt orders run --fresh` plans from nothing held, `--favourite` for a named one; CLI only): the headline's target from `_orders_signal`, which for a stored week one
   short of the target and a signal delay of 1 uses `_broad_sentinel_run(ahead=True)` - deciding the
   NEXT week on a flat stand-in row. `tests/test_broad_parity.py` pins that the week-ahead decision
@@ -576,11 +576,17 @@ contract, not a shared service).
   them to `kite.zerodha.com/connect/basket` (Kite Publisher), where the owner places them: this package
   still sends no order.
   `_compute_orders(dry_run=True)` (owner, 2026-11-05) is the same plan, lots included, with nothing written
-  to the catalog; `api.tentative_orders` keeps it as `tentative_orders.json` in the state dir and
-  `read_tentative(week)` serves it in `GET /api/orders` (`tentative`) while it is for the week asked.
-  `mbt orders tentative [--send]` (scheduler `momentum-orders-tentative`, Thu 18:30) and `POST
-  /api/orders/tentative/run` (`TENTATIVE_JOBS`) run it; `_tentative_message` is the 14:15 body under a
-  tentative heading, never action-required. Tests: `tests/test_tentative_orders.py`.
+  to the catalog; `api.tentative_orders` keeps it in `momentum_planned_orders` (migration 017), and
+  `read_tentative(week)` serves it in `GET /api/orders` (`tentative`). **One Momentum message a week**
+  (owner, 2026-12-25): Friday 22:15 `mbt orders next` (`momentum-next-orders`) plans and saves next
+  Friday's orders, silent when they are saved (one message when they cannot be planned, or a live-money
+  rule was hit); the order-day run sends `order_day_message` (or `orders_problem_message` at 10:00).
+  No other Momentum job sends. Weeks start when their orders can trade (`holdings_store.week_opens`).
+  `_incomplete_data` refuses a week that ranks under 90 % of the stocks it usually does, and
+  `_strategy_symbols` keeps a held stock with no rank or price (25 Dec 2026: both were missing and the
+  plan came out empty). Tests: `tests/test_tentative_orders.py`, `tests/test_orders_data.py`.
+  `stocks/fyers_topup.py` (the fallback when NSE blocks the sync) asks refused stocks twice and fills
+  the sessions of the last 45 days a stock missed; it never replaces a stored bar.
 - `kite.py` + `holdings_sync.py` (BL-142 Phase 1) — Zerodha Kite, read-only: the Momentum money
   is on Kite. `kite.py` calls only `/session/token`, `/portfolio/holdings` (quantity + T1),
   `/user/margins/equity` (`net` = free cash) and `/user/profile`; no order endpoint. The token
@@ -594,8 +600,8 @@ contract, not a shared service).
   `mbt orders run`, `mbt kite sync`, the callback and `POST /api/holdings/sync`.
   `holdings_store.treatment` always leaves LIQUIDBEES and `SGB*` out as options margin (no rule
   overrides it); Your orders counts a Kite snapshot's free cash, which is `net` minus pledged
-  collateral, never below 0. `mbt kite remind --send` is the Fri
-  13:30 `kite-login-reminder` job (`--when monday`: the Mon 08:45 `kite-login-reminder-monday`).
+  collateral, never below 0. `mbt kite remind` is run by hand only
+  (its two jobs were removed 2026-12-25: the 09:35 message says when Kite could not be read).
   `kite_login.py` (`mbt kite auto-login`, owner 2026-10-28, off until `KITE_AUTO_LOGIN=on`) logs
   in unattended on Kite's own page, every trading day from the 08:02 `broker-login` job (Fridays and
   Mondays only until 2026-11-06);
@@ -611,8 +617,13 @@ contract, not a shared service).
   Friday run: a forced exit is booked to the lot told to sell it; the one net order a stock gets
   is booked as planned; when the lots' orders net to nothing, Kite never moves, so the move between lots is booked from the plan itself and dropped from it, `Reconciled.settled`; kind `transfer`, booked only on a later day than the plan's so a same-day replan is unchanged, and skipped by `forward_fills.claims` since no trade stands behind it), then the rest to the *pending* lot (the lot due on that Friday) when it
   may hold the name (its target or its current shares; noted "beyond the planned orders"); anything
-  else is returned as unexplained, never guessed (`mbt lots assign`). The pending lot and the plan
-  move only on a run on the Friday itself with a Kite snapshot read that day. Symbols Kite still
+  else is returned as unexplained, never guessed (`mbt lots assign`). A change the saved plan does not name is first
+  matched to the orders saved in the last 21 days (`api._earlier_plans` over
+  `holdings_store.tradable_orders`, less what was booked since, `unbooked`; the plan that asked for
+  exactly the change wins): a replan, or a run on an old snapshot, does not lose the trades made
+  from the orders before it. The pending lot and the plan
+  move only on a run on the week's order day (`holdings_store.order_day`: the Friday, or the last
+  session before a holiday Friday) with a Kite snapshot read that day. Symbols Kite still
   holds that are not strategy names today are never booked as sold (`ignore`).
   `plan_lots`: the combined `plan` has one row per stock (`merge_rows`, owner 2026-11-23: lots that sell and buy the same name are one order for the difference, `parts` listing each lot, totals and charges on the netted orders; the per-lot plans stay as planned); each lot planned alone with `orders.plan`: a due lot with no shares is a *new lot*
   (funded with `lot_size_rs` or all free cash if more; `deposit_needed` is what to add to Kite; its

@@ -58,6 +58,7 @@ export async function alertResult(
   result: RunResult,
   history: History,
 ): Promise<void> {
+  if (job.quiet) return;
   if (!result.ok && job.chain) {
     await alertChain(sink, job, result);
     return;
@@ -138,8 +139,9 @@ export async function alertMissed(sink: AlertSink, job: Job, slot: Date): Promis
  */
 export async function alertMissedAll(
   sink: AlertSink,
-  missed: Array<{ job: Job; slot: Date }>,
+  all: Array<{ job: Job; slot: Date }>,
 ): Promise<void> {
+  const missed = all.filter(({ job }) => !job.quiet);
   if (!missed.length) return;
   if (missed.length === 1) {
     const [{ job, slot }] = missed as [{ job: Job; slot: Date }];

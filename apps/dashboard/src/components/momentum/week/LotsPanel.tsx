@@ -144,7 +144,7 @@ function LotsBody({ view, shownWeek }: { view: LotsView; shownWeek: string | nul
             <Td colSpan={3} className="text-xs text-faint">
               {view.last_orders
                 ? `Last orders made ${formatIstDateTime(view.last_orders.created_at)} (${
-                    view.last_orders.trigger === 'scheduled' ? 'the 14:15 job' : 'by hand'
+                    view.last_orders.trigger === 'scheduled' ? 'the scheduled job' : 'by hand'
                   }), free cash then ${formatInr(view.last_orders.free_cash)}`
                 : 'No lot orders made yet'}
             </Td>

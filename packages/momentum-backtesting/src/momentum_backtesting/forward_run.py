@@ -1,7 +1,7 @@
 """
 BL-024 Phases 2-3 wired to the data: the forward score (`forward_score.score`) over the real
 journal and price tables, and the Kite fills reconciliation (`forward_fills.reconcile`) over the
-contract notes, the lot ledger and the 14:15 orders.
+contract notes, the lot ledger and the week's orders.
 
 Used by `mbt journal score` (the Friday 20:30 `momentum-journal-score` job), by
 `GET /api/journal/forward`, and by the 19:30 weekly run for the headline's one Telegram line.

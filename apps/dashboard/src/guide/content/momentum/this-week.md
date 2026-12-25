@@ -6,9 +6,9 @@ favourite (the one sent to Telegram) comes first.
 
 ## Before you start
 
-Nothing. The scheduled jobs do the work: 14:15 your orders (a Broad headline, from last Friday's
+Nothing. The scheduled jobs do the work: 09:35 your orders (a Broad headline, from last Friday's
 ranks), 14:40 preview (ETF favourites, and a Broad headline on live Fyers prices), 16:45 ETF final, 19:30 stock data and the stock-based final (Broad, Stock,
-Custom Index), 21:00 journal check, 21:30 rules check.
+Custom Index), 21:00 journal check, 21:30 rules check, 22:15 next Friday's orders planned and saved.
 Open this page to read the week, to run something by hand, or to classify a possible split.
 
 ## The page, top to bottom
@@ -22,16 +22,20 @@ Open this page to read the week, to run something by hand, or to classify a poss
 | Names at the edge | Folded to one line; click it to open. The weakest names held and the strongest not held, by rank: next rebalance's likely trades. For a group, in the sleeve that trades next. |
 | Telegram message | Folded to one line: whether the headline's message was sent, when, and which run (*sent 16 Oct 20:01 · final*). Click it for the message word for word and **Re-send…**, which opens Run by hand, where a final run can be sent again after you confirm. |
 | Your lots | Only when lots are recorded for the headline (followed lot by lot on Kite): one row per lot with the shares booked to it, their value, its last and next rebalance, which lot is due this Friday and what the last Friday orders said for it; under it, what Kite holds that no lot has booked yet. See below. |
-| Your orders | The headline's trades in whole shares, against your paper portfolio (until money goes in) or your holdings read from Kite or Fyers. From Thursday evening the block shows Friday's orders **tentatively** (nothing saved) until the 14:15 run makes them. **Preview for…** shows another favourite's orders against the same holdings. See below. |
+| Your orders | The headline's trades in whole shares, against your paper portfolio (until money goes in) or your holdings read from Kite or Fyers. From the Friday evening before, the block shows the planned orders **tentatively** until the 09:35 run makes them. **Preview for…** shows another favourite's orders against the same holdings. See below. |
 
 ## Your orders
 
-At **14:15** on Friday a job works out the headline's orders and sends a short summary to
-Telegram, so they can be placed before the 15:30 close; **Make orders now** does the same at any
-time. Nothing here places an order: you place them in your broker yourself.
+At **09:35** on Friday (on the last trading day before it when Friday is a holiday) a job reads
+Kite, works out the headline's orders and sends them in **one Telegram**, the only routine Momentum
+message of the week. If something is wrong it tries again every five minutes, and by **10:00** sends
+what is wrong instead, with the plan saved the Friday before. The message also says what changed
+since that plan, and names a live-money rule that is hit. The only other Momentum message is on
+Friday evening, sent only when next week's orders could not be planned or a live-money rule needs
+you. **Make orders now** makes the orders at any time. Nothing here places an order: you place them in your broker yourself.
 
 - **Exact before the close.** A strategy with a one-week signal delay (the Phase 6 sleeves)
-  decides this Friday's trades from last Friday's ranks, which are already stored at 14:15. Which
+  decides this Friday's trades from last Friday's ranks, which are already stored. Which
   names are bought and sold is therefore exact; only the share counts and a few checks that read
   Friday's own prices (the price ceiling, circuit limits, cap trims) use the latest prices.
 - **Buy it on Kite.** With the holdings from Kite, the orders block has **Open in Kite basket**: it
@@ -41,7 +45,7 @@ time. Nothing here places an order: you place them in your broker yourself.
   to Kite. Nothing is sent from this app and it places no order. Edit a quantity or a price on
   Kite's page before you place it; an order whose limit the price has left stays open or unfilled. Place during market hours: these are
   regular orders, so outside them Kite refuses them (switch to an after-market order on its page). A
-  tentative plan's counts follow the prices when it was made; the 14:15 plan is the one to place.
+  tentative plan's counts follow the prices when it was made; the order day's plan is the one to place.
 - **ETF above NAV.** An ETF whose price is over its limit above NAV (5% for Nasdaq 100 and Hang
   Seng, 2% for the Indian ones; the premium of the last NAV published before that Friday) is **not
   bought as a new buy** in these orders: a new lot spreads its equal weights over the other picks, a
@@ -52,23 +56,21 @@ time. Nothing here places an order: you place them in your broker yourself.
   that is left then goes to the picks that cost more than an equal slice, best rank first, **one
   share each** while the cash covers it; the first one it cannot cover ends this, so a lower-ranked
   name is never bought ahead of a better one. Those orders say *leftover cash* in the Telegram.
-- **Tentative, from Thursday.** Because of that, the same plan is made the evening before: the
-  Thursday 18:30 job plans Friday's orders (lot by lot, against the last holdings snapshot) and
-  sends one Telegram headed *Friday's orders (tentative)*; This week shows it here, marked
-  **Tentative · nothing saved**, until Friday's real orders exist. Nothing is written to the orders
-  or the lot ledger, so **Plan Friday's orders** can be pressed on any day of the week; the 14:15
-  run on Friday is the one to place. Kite logs in every trading morning, so the Thursday plan
-  counts the holdings and cash as Thursday's login read them.
+- **Planned a week ahead.** Because of that, the Friday 22:15 job plans the next Friday's orders as
+  soon as the evening's data is in (lot by lot, against the last holdings snapshot) and saves them in
+  the database; This week shows them here, marked **Tentative**, until the real orders exist. It
+  makes no orders and changes no lot, so **Plan Friday's orders** can be pressed on any day of the
+  week; the order day's run is the one to place.
 - **Paper portfolio** (the default until money goes in): the model's portfolio at your paper
   capital (₹1,00,000, changeable in **Settings**). **Holdings from Kite** or **from Fyers**: what
-  your account holds, read-only, at 14:15 or when you press **Sync**; any holding can be left out
+  your account holds, read-only, on the order day or when you press **Sync**; any holding can be left out
   or counted as cash, and holdings can be pasted when the broker cannot be read.
 - **Kite** (where the Momentum money is, from 19 Oct 2026) is read with its **free cash**, and
   the orders use all of it. **LIQUIDBEES** and every **sovereign gold bond** (symbols starting
   `SGB`) are options margin: they are always left out, marked *options margin*, and no rule
   changes that. Free cash is Kite's cash after margins, without the margin your pledged holdings
   give, so the orders never spend the options margin. Kite needs a login each day it is read: log in on [Broker logins](app:/brokerLogins)
-  before 14:15 on Friday; a Telegram reminder comes at 13:30 when you have not.
+  before 10:00 on Friday when the 08:02 morning login did not do it.
 - **Lot by lot** (a strategy with a sleeve for every Friday, followed with your Kite money: you buy
   about ₹50,000 a week, one **lot** per sleeve, each rebalanced on its own calendar). Your orders
   then plans every lot on its own, and the table adds a *Lot* tag to each order. **Lot 1** is the
@@ -114,7 +116,7 @@ time. Nothing here places an order: you place them in your broker yourself.
   holdings and cash, as **one portfolio** (never lot by lot), and is marked *Preview · nothing
   saved*. On the paper portfolio (which is the headline's model) it plans from your paper capital in
   cash instead. It writes nothing: no orders are kept, no lot is booked, the headline's orders and
-  the 14:15 job are unchanged. It takes up to a minute when the ranking is not warm; picking another
+  the scheduled job are unchanged. It takes up to a minute when the ranking is not warm; picking another
   favourite meanwhile drops the one waiting, and **Try again** restarts one that failed. Choose
   *Headline: the orders made* to go back. Like the orders, it covers Broad favourites only for now.
 
@@ -138,7 +140,7 @@ today, amber when the snapshot is older (log in on Broker logins and press Sync)
 | Holds | The shares the ledger has booked to the lot. A new lot shows *nothing booked yet* until the Friday after you buy it: its Monday buys are booked by that Friday's orders run. |
 | Value | Shares at the last stored daily close (the date, or the range when names' closes differ, is above the table), not a live price. A name with no close is left out of the value and counted as *unpriced* (on the lot and on the *In the lots* total), never as zero. |
 | Last / Next rebalance | The lot's last Friday on its calendar since your paper start, and its next one. |
-| Last orders | What the last orders made on a Friday said for the lot, as the 14:15 Telegram did (orders made by hand earlier in the week plan the coming Friday and are not shown here): *New lot: buy* or *Rebalance* with the money it was given, *Sell only*, or *Not due*. |
+| Last orders | What the last orders made on a Friday said for the lot, as that day's Telegram did (orders made by hand earlier in the week plan the coming Friday and are not shown here): *New lot: buy* or *Rebalance* with the money it was given, *Sell only*, or *Not due*. |
 
 **Kite minus the lots** lists every share Kite's last snapshot holds beyond what the lots have
 booked, per stock, with its value and what the last orders told each lot to buy or sell in it.
