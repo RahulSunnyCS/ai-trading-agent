@@ -103,8 +103,14 @@ def _current_members(con) -> list[str]:
     return [r[0] for r in rows]
 
 
-#: How far back a sync looks for sessions a stock missed.
-HOLE_DAYS = 45
+#: How far back a sync looks for sessions a stock missed: far enough to reach the last day NSE's own
+#: files gave (25 Sep 2026) for a stock first covered months later, whose price then is the check
+#: that no split happened in between (`_fillable`).
+HOLE_DAYS = 120
+#: How long one pass over the market may ask for prices. The scheduler stops the job at 120 minutes
+#: and the rows are written at the end, so a source that goes on refusing (Angel One) must not take
+#: the prices already fetched down with it.
+PASS_LIMIT_S = 75 * 60
 #: Stocks that gave nothing are asked once more after this pause: Angel One refuses requests in
 #: bursts, and a stock skipped for that is not one without prices.
 RETRY_PAUSE_S = 60
@@ -119,15 +125,21 @@ def _patient(creds: fyers.Credentials) -> None:
         source.rate_budget_s = RATE_BUDGET_S
 
 
-def _with_second_pass(names: list[str], fetch) -> list[str]:
+def _with_second_pass(names: list[str], fetch, limit_s: float = PASS_LIMIT_S) -> list[str]:
     """Call `fetch(name)` (True when it gave data) for each name, then once more for those that
-    gave nothing; the names still without data."""
+    gave nothing; the names still without data. After `limit_s` no further name is asked."""
+    stop = time.monotonic() + limit_s
     left = names
     for attempt in range(2):
+        if time.monotonic() >= stop:
+            break
         if attempt and left:
             time.sleep(RETRY_PAUSE_S)
         failed = []
-        for name in left:
+        for i, name in enumerate(left):
+            if time.monotonic() >= stop:
+                failed += left[i:]
+                break
             try:
                 ok = fetch(name)
             except Exception:  # noqa: BLE001 - one bad symbol must not fail the whole top-up

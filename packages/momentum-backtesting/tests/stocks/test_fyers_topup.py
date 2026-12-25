@@ -348,3 +348,52 @@ def test_total_market_topup_also_covers_traded_companies_off_the_list(
     # the known ISIN is kept, so the stock stays in the whole-market universe
     assert isins["BIGOFFLIST"] == "INE000A01010"
     assert isins["TCS"] is None
+
+
+def test_a_pass_that_runs_out_of_time_keeps_what_it_fetched(monkeypatch):
+    """Angel One refusing for hours must not lose the prices already fetched: the job is stopped
+    at 120 minutes and the rows are written only after the pass."""
+    clock = [0.0]
+    monkeypatch.setattr(fyers_topup.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
+    asked = []
+
+    def fetch(name):
+        asked.append(name)
+        clock[0] += 40
+        return name == "A"
+
+    assert fyers_topup._with_second_pass(["A", "B", "C", "D"], fetch, limit_s=100) == [
+        "B",
+        "C",
+        "D",
+    ]
+    assert asked == ["A", "B", "C"]
+
+
+def test_a_newly_covered_stock_is_filled_from_its_last_stored_day(total_market_csv, monkeypatch):
+    """Off the list since September and first covered in December: the whole hole is filled, unless
+    the vendor's price for the last stored day says the stock has split since."""
+    last, now = date(2026, 9, 25), date(2026, 12, 25)
+    days = [date(2026, 9, 28), date(2026, 11, 20), date(2026, 12, 24)]
+    _seed_bars(
+        [("SAME", last, "INE000A01010", 5e8), ("SPLIT", last, "INE000B01010", 5e8)]
+        + [("RELIANCE", d, "INE002A01018", 9e9) for d in [last, *days]]
+    )
+
+    def fake(symbol, start, end, creds):  # noqa: ARG001
+        price = 50.0 if "SPLIT" in symbol else 100.0
+        bars = {d.isoformat(): price for d in [last, *days, now] if d >= start}
+        return _fake_ohlcv(bars)
+
+    monkeypatch.setattr(fyers, "daily_ohlcv", fake)
+    monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
+    fyers_topup.run_fyers_topup_total_market(_fake_creds(), total_market_csv, now=now)
+
+    with connect() as con:
+        rows = con.execute(
+            "SELECT i.symbol, b.date FROM bars_1d_stock b JOIN instruments i "
+            "USING (instrument_id) WHERE i.symbol IN ('SAME', 'SPLIT') ORDER BY 1, 2"
+        ).fetchall()
+    assert [d for s, d in rows if s == "SAME"] == [last, *days, now]
+    assert [d for s, d in rows if s == "SPLIT"] == [last, now]
