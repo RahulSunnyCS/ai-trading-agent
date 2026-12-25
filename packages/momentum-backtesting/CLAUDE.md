@@ -326,7 +326,10 @@ must still fail loudly) and runs TWO stopgaps in `stocks/fyers_topup.py`:
 companies from Fyers daily closes — a plain-price stopgap (Fyers has no corporate-actions
 feed, so no true total-return), written directly into `stock_weekly_prices`/
 `stock_membership_weekly`. `run_fyers_topup_total_market` does the same for Broad
-Momentum/Custom Index's much larger ~755-symbol Total Market pool, writing directly into
+Momentum/Custom Index's much larger ~755-symbol Total Market pool, plus (since 2026-12-26) every
+other company whose median day was worth Rs 25 lakh over the last year (`_wanted_symbols`, most
+traded first, ISIN kept): the followed strategies pick from `turnover_rank` and `all_liquid`, not
+from that list, and lost every stock outside it from 28 Sep 2026. It writes directly into
 the `bars_1d_stock` **lake parquet** (not a plain table — merged into the current year's
 partition file, reading it back first so older rows survive, never wholesale-overwritten)
 with real daily OHLCV bars (Fyers gives a full bar, not just a close) tagged

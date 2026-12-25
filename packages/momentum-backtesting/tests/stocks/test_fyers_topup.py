@@ -276,3 +276,75 @@ def test_total_market_topup_merges_into_existing_year_partition(total_market_csv
         ("RELIANCE", date(2026, 10, 2), True),
         ("TCS", date(2026, 10, 2), True),
     ]
+
+
+def _seed_bars(rows: list[tuple[str, date, str | None, float]]) -> None:
+    """(symbol, day, isin, turnover) rows in the 2026 lake file."""
+    import pyarrow as pa
+
+    with connect() as con:
+        ids = fyers_topup.db_migrate.register_stock_instruments(con, sorted({r[0] for r in rows}))
+    table = pa.Table.from_pylist(
+        [
+            {
+                "instrument_id": ids[symbol],
+                "date": day,
+                "series": "EQ",
+                "isin": isin,
+                "open": 100.0,
+                "high": 100.0,
+                "low": 100.0,
+                "close": 100.0,
+                "prevclose": 100.0,
+                "volume": 1,
+                "turnover": turnover,
+                "synthetic_close": False,
+            }
+            for symbol, day, isin, turnover in rows
+        ],
+        schema=fyers_topup._BARS_1D_STOCK_SCHEMA,
+    )
+    lake.write_parquet(table, lake.bars_1d_stock_path(data_root(), 2026))
+
+
+def test_total_market_topup_also_covers_traded_companies_off_the_list(
+    total_market_csv, monkeypatch
+):
+    """The turnover-rank and whole-market universes hold stocks the Total Market list does not;
+    from 28 Sep 2026 those had no prices at all."""
+    day = date(2026, 9, 25)
+    _seed_bars(
+        [
+            ("BIGOFFLIST", day, "INE000A01010", 5e8),
+            ("THIN", day, "INE000B01010", 1e6),  # under MIN_TYPICAL_TURNOVER
+            ("SOMEETF", day, "INF000C01010", 9e8),  # a fund unit, not a company
+            ("RELIANCE", day, "INE002A01018", 9e9),
+        ]
+    )
+    asked = []
+
+    def fake(symbol, start, end, creds):  # noqa: ARG001
+        asked.append(symbol)
+        return _fake_ohlcv({"2026-10-02": 100.0})
+
+    monkeypatch.setattr(fyers, "daily_ohlcv", fake)
+    monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
+    fyers_topup.run_fyers_topup_total_market(_fake_creds(), total_market_csv, now=date(2026, 10, 2))
+
+    # most traded first, then the listed names with no history
+    assert asked == [
+        "NSE:RELIANCE-EQ",
+        "NSE:BIGOFFLIST-EQ",
+        "NSE:NOSYMBOL-EQ",
+        "NSE:TCS-EQ",
+    ]
+    with connect() as con:
+        isins = dict(
+            con.execute(
+                "SELECT i.symbol, b.isin FROM bars_1d_stock b JOIN instruments i "
+                "USING (instrument_id) WHERE b.date = '2026-10-02'"
+            ).fetchall()
+        )
+    # the known ISIN is kept, so the stock stays in the whole-market universe
+    assert isins["BIGOFFLIST"] == "INE000A01010"
+    assert isins["TCS"] is None

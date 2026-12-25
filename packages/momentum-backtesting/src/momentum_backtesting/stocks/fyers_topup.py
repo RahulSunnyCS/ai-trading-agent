@@ -243,14 +243,47 @@ def run_fyers_topup(creds: fyers.Credentials, *, now: date | None = None) -> Top
     )
 
 
+#: A company outside the Total Market list is kept current when its median day over the last year
+#: was worth at least this. Far below the followed strategies' own gate (Rs 2 crore), so a stock
+#: that grows into the gate already has its prices.
+MIN_TYPICAL_TURNOVER = 2_500_000
+#: How far back a company may have traded last and still be asked for.
+ACTIVE_DAYS = 365
+
+
+def _wanted_symbols(con, listed: set[str], today: date) -> tuple[list[str], dict[str, str]]:
+    """The symbols to keep current, most traded first (a run cut short by a rate limit loses the
+    smallest), and each one's last known ISIN. The Total Market list alone is not enough: the
+    `turnover_rank` universe is the 750 most-traded stocks of the year before (113 of them were
+    not on the list in 2026) and `all_liquid` is every tradable company, and both quietly lost
+    those stocks from 28 Sep 2026, when NSE's own files stopped."""
+    rows = con.execute(
+        "SELECT i.symbol, median(b.turnover), "
+        "       arg_max(b.isin, b.date) FILTER (b.isin IS NOT NULL) "
+        "FROM bars_1d_stock b JOIN instruments i USING (instrument_id) "
+        "WHERE b.date >= ? GROUP BY 1",
+        [today - timedelta(days=ACTIVE_DAYS)],
+    ).fetchall()
+    typical = {symbol: turnover or 0.0 for symbol, turnover, _ in rows}
+    isins = {symbol: isin for symbol, _, isin in rows if isin}
+    traded = {
+        symbol
+        for symbol, turnover in typical.items()
+        if turnover >= MIN_TYPICAL_TURNOVER and isins.get(symbol, "").startswith("INE")
+    }
+    wanted = sorted(listed | traded, key=lambda s: (-typical.get(s, 0.0), s))
+    return wanted, isins
+
+
 def run_fyers_topup_total_market(
     creds: fyers.Credentials,
     categories_data_dir: Path,
     *,
     now: date | None = None,
 ) -> MarketTopUpResult | None:
-    """Fill the gap in `bars_1d_stock` for the current Total Market pool (~755 symbols)
-    — what Broad Momentum/Custom Index actually read from
+    """Fill the gap in `bars_1d_stock` for the current Total Market pool (~755 symbols) and
+    every other reasonably traded company (`_wanted_symbols`) — what Broad Momentum/Custom
+    Index actually read from
     (`categories/prices.py::load_daily_prices`), as opposed to `run_fyers_topup`'s Nifty
     50-only `stock_weekly_prices`. Returns None if already current. Can take several
     minutes (one Fyers request per symbol, throttled at `fyers.PAUSE_S`)."""
@@ -270,8 +303,8 @@ def run_fyers_topup_total_market(
         last_date = last_date_row[0] if last_date_row else None
 
     members_by_year = total_market_members_by_year(categories_data_dir)
-    symbols = sorted(members_by_year[max(members_by_year)])
     with open_catalog() as con:
+        symbols, isins = _wanted_symbols(con, members_by_year[max(members_by_year)], today)
         missed, closes = _missed_sessions(con, symbols, today)
     if last_date is not None and pd.Timestamp(last_date).normalize() >= pd.Timestamp(today):
         symbols = [s for s in symbols if s in missed]
@@ -303,7 +336,9 @@ def run_fyers_topup_total_market(
                     "symbol": symbol,
                     "date": day.date(),
                     "series": "EQ",
-                    "isin": None,
+                    # Kept, so the whole-market universe (ISIN "INE...") still counts the
+                    # stock in a year that has only top-up rows.
+                    "isin": isins.get(symbol),
                     "open": float(row["open"]),
                     "high": float(row["high"]),
                     "low": float(row["low"]),
