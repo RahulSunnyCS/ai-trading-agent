@@ -1092,7 +1092,7 @@ def stocks_sync(
         if result.companies_skipped:
             typer.echo(f"  skipped (no symbol or no fetchable price): {result.companies_skipped}")
 
-    typer.echo("Fyers fallback (Total Market): this can take several minutes…")
+    typer.echo("Fyers fallback (Total Market and other traded stocks): this can take half an hour…")
     market_result = run_fyers_topup_total_market(creds, _categories_data_dir())
     if market_result is None:
         typer.echo("Fyers fallback (Total Market): data was already current, nothing to do.")

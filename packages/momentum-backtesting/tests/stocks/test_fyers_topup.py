@@ -276,3 +276,124 @@ def test_total_market_topup_merges_into_existing_year_partition(total_market_csv
         ("RELIANCE", date(2026, 10, 2), True),
         ("TCS", date(2026, 10, 2), True),
     ]
+
+
+def _seed_bars(rows: list[tuple[str, date, str | None, float]]) -> None:
+    """(symbol, day, isin, turnover) rows in the 2026 lake file."""
+    import pyarrow as pa
+
+    with connect() as con:
+        ids = fyers_topup.db_migrate.register_stock_instruments(con, sorted({r[0] for r in rows}))
+    table = pa.Table.from_pylist(
+        [
+            {
+                "instrument_id": ids[symbol],
+                "date": day,
+                "series": "EQ",
+                "isin": isin,
+                "open": 100.0,
+                "high": 100.0,
+                "low": 100.0,
+                "close": 100.0,
+                "prevclose": 100.0,
+                "volume": 1,
+                "turnover": turnover,
+                "synthetic_close": False,
+            }
+            for symbol, day, isin, turnover in rows
+        ],
+        schema=fyers_topup._BARS_1D_STOCK_SCHEMA,
+    )
+    lake.write_parquet(table, lake.bars_1d_stock_path(data_root(), 2026))
+
+
+def test_total_market_topup_also_covers_traded_companies_off_the_list(
+    total_market_csv, monkeypatch
+):
+    """The turnover-rank and whole-market universes hold stocks the Total Market list does not;
+    from 28 Sep 2026 those had no prices at all."""
+    day = date(2026, 9, 25)
+    _seed_bars(
+        [
+            ("BIGOFFLIST", day, "INE000A01010", 5e8),
+            ("THIN", day, "INE000B01010", 1e6),  # under MIN_TYPICAL_TURNOVER
+            ("SOMEETF", day, "INF000C01010", 9e8),  # a fund unit, not a company
+            ("RELIANCE", day, "INE002A01018", 9e9),
+        ]
+    )
+    asked = []
+
+    def fake(symbol, start, end, creds):  # noqa: ARG001
+        asked.append(symbol)
+        return _fake_ohlcv({"2026-10-02": 100.0})
+
+    monkeypatch.setattr(fyers, "daily_ohlcv", fake)
+    monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
+    fyers_topup.run_fyers_topup_total_market(_fake_creds(), total_market_csv, now=date(2026, 10, 2))
+
+    # most traded first, then the listed names with no history
+    assert asked == [
+        "NSE:RELIANCE-EQ",
+        "NSE:BIGOFFLIST-EQ",
+        "NSE:NOSYMBOL-EQ",
+        "NSE:TCS-EQ",
+    ]
+    with connect() as con:
+        isins = dict(
+            con.execute(
+                "SELECT i.symbol, b.isin FROM bars_1d_stock b JOIN instruments i "
+                "USING (instrument_id) WHERE b.date = '2026-10-02'"
+            ).fetchall()
+        )
+    # the known ISIN is kept, so the stock stays in the whole-market universe
+    assert isins["BIGOFFLIST"] == "INE000A01010"
+    assert isins["TCS"] is None
+
+
+def test_a_pass_that_runs_out_of_time_keeps_what_it_fetched(monkeypatch):
+    """Angel One refusing for hours must not lose the prices already fetched: the job is stopped
+    at 120 minutes and the rows are written only after the pass."""
+    clock = [0.0]
+    monkeypatch.setattr(fyers_topup.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
+    asked = []
+
+    def fetch(name):
+        asked.append(name)
+        clock[0] += 40
+        return name == "A"
+
+    assert fyers_topup._with_second_pass(["A", "B", "C", "D"], fetch, limit_s=100) == [
+        "B",
+        "C",
+        "D",
+    ]
+    assert asked == ["A", "B", "C"]
+
+
+def test_a_newly_covered_stock_is_filled_from_its_last_stored_day(total_market_csv, monkeypatch):
+    """Off the list since September and first covered in December: the whole hole is filled, unless
+    the vendor's price for the last stored day says the stock has split since."""
+    last, now = date(2026, 9, 25), date(2026, 12, 25)
+    days = [date(2026, 9, 28), date(2026, 11, 20), date(2026, 12, 24)]
+    _seed_bars(
+        [("SAME", last, "INE000A01010", 5e8), ("SPLIT", last, "INE000B01010", 5e8)]
+        + [("RELIANCE", d, "INE002A01018", 9e9) for d in [last, *days]]
+    )
+
+    def fake(symbol, start, end, creds):  # noqa: ARG001
+        price = 50.0 if "SPLIT" in symbol else 100.0
+        bars = {d.isoformat(): price for d in [last, *days, now] if d >= start}
+        return _fake_ohlcv(bars)
+
+    monkeypatch.setattr(fyers, "daily_ohlcv", fake)
+    monkeypatch.setattr(fyers_topup.time, "sleep", lambda _s: None)
+    fyers_topup.run_fyers_topup_total_market(_fake_creds(), total_market_csv, now=now)
+
+    with connect() as con:
+        rows = con.execute(
+            "SELECT i.symbol, b.date FROM bars_1d_stock b JOIN instruments i "
+            "USING (instrument_id) WHERE i.symbol IN ('SAME', 'SPLIT') ORDER BY 1, 2"
+        ).fetchall()
+    assert [d for s, d in rows if s == "SAME"] == [last, *days, now]
+    assert [d for s, d in rows if s == "SPLIT"] == [last, now]
