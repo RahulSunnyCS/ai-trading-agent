@@ -171,3 +171,7 @@ Put to the owner on 2026-12-28, all answered (2026-12-29).
 - 2026-12-29 — the owner answered all ten questions (above); two differ from the draft: a Widesl not yet entered
   is skipped after the close, and the ₹1,000 gate is dropped (K = 6, not 8). P1's matching rule written out.
   Phase 0 frozen and committed before any script or run. No `TODO.md` row: the item opens and closes on one branch.
+- 2026-12-29 — learning half run once. Checks first: 939 of 939 pick-days equal the stored gross, a cut pick
+  equals the engine's MTM on 10,645 checks, 229 triggers found again from the bars up to their minute, one day
+  worked by hand. By the registered selection **75% / no gate** goes to the test half (fired 48 of 184 days,
+  +₹40 a day [−92, +178], +₹440 against P1 [−93, +989]). The test half was not simulated before this commit.
