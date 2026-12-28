@@ -1,3 +1,4 @@
+import { istToday } from './strategy-plan.js';
 import { NAME_PREFIXES } from './strategy-plan.js';
 
 /**
@@ -300,6 +301,20 @@ export function parseLive(text: string): LiveState {
     slotsMax: slots ? Number(slots[2]) : null,
     rows,
   };
+}
+
+/** The IST days of the deploy ledger's rows (each `{at, name, ok, ...}`); a bad line is skipped. */
+export function ledgerDays(text: string): string[] {
+  const days: string[] = [];
+  for (const line of text.split('\n')) {
+    try {
+      const at = (JSON.parse(line) as { at?: unknown }).at;
+      if (typeof at === 'string') days.push(istToday(new Date(at)));
+    } catch {
+      // a torn last line, or a blank one
+    }
+  }
+  return days;
 }
 
 /**

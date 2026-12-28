@@ -45,7 +45,7 @@ export interface LoginResult {
  * GitHub would only count toward a lockout, so such a failure is never handed to the backup.
  */
 export const REFUSED =
-  /wrong password|invalid (pin|mpin|password|input|credentials|totp|otp)|incorrect (pin|password|otp)|check credentials|locked|blocked/i;
+  /wrong (pin|mpin|password)|invalid (user|pin|mpin|password|input|credentials|totp|otp)|incorrect (pin|mpin|password|otp)|check credentials|locked|blocked|too many|refused the login|login held/i;
 
 function failedElsewhereFixable(r: BrokerResult | null): boolean {
   return r !== null && r.status === 'FAIL' && !REFUSED.test(r.detail);

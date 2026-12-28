@@ -1,7 +1,7 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { istTimestamp, sendText } from '@trading/notify';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
-import { openAlgotest } from './algotest-session.js';
+import { marketHours, openAlgotest } from './algotest-session.js';
 import { SHOONYA_SITE, onShoonyaSite } from './algotest-site.js';
 import {
   BASE_URL,
@@ -191,7 +191,8 @@ async function shoonyaBrokerLoggedIn(page: Page): Promise<boolean | null> {
 
 /**
  * The day's Shoonya login on shoonya.algotest.in (2026-12-28). Signing in there is itself a Shoonya
- * login, so it is made afresh every morning; /live then says whether the broker is ready to trade.
+ * login, so it is made afresh every morning (a run in market hours uses the kept session while it
+ * still works); /live then says whether the broker is ready to trade.
  * If not, its own Login button is used, as on algotest.in. Never throws: its own report line.
  */
 async function runShoonyaSite(browser: Browser, config: Config): Promise<BrokerResult> {
@@ -200,7 +201,8 @@ async function runShoonyaSite(browser: Browser, config: Config): Promise<BrokerR
   let context: BrowserContext | undefined;
   try {
     const opened = await openAlgotest(browser, SHOONYA_SITE, 'broker-login', {
-      fresh: true,
+      // run again while the market is open: the session AlgoTest may be trading through comes first
+      fresh: !marketHours(),
       duringMarket: true,
     });
     context = opened.context;

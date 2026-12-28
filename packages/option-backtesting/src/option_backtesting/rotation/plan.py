@@ -24,6 +24,7 @@ Ledgers (written by `packages/broker-login`):
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -41,6 +42,12 @@ WEEKDAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
 def _today() -> str:
     return datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+
+
+def _shoonya_site_from() -> str:
+    """First session Shoonya trades on its own AlgoTest site (`algotest-site.ts` has the rule)."""
+    raw = os.environ.get("ALGOTEST_SHOONYA_SITE_FROM", "").strip().lower()
+    return "9999-12-31" if raw == "off" else raw or "2026-12-29"
 
 
 def _weekday(day: str) -> str:
@@ -197,12 +204,24 @@ def algotest_state(
 ) -> dict:
     """A saved AlgoTest strategy is not tied to a weekday: uploaded = uploaded for the session, or
     held now. Deploys on /live keep no ledger here, so `enabled` is not known. Shoonya (finvasia)
-    has its own AlgoTest site and ledger since 2026-12-29; earlier uploads are in the first."""
-    folder = store.rotation_dir(root) / "algotest"
-    ledger = _read_jsonl(folder / "ledger.jsonl")
-    own = _read_jsonl(folder / "ledger-shoonya.jsonl") if broker == "finvasia" else None
-    if own is not None:
-        ledger = [*(ledger or []), *own]
+    has its own AlgoTest site since 2026-12-29: those sessions are read from its own ledger only,
+    so a copy on algotest.in never shows as uploaded there."""
+    start = _shoonya_site_from()
+    if broker == "finvasia" and any(s >= start for s in sessions):
+        before = [s for s in sessions if s < start]
+        return {
+            **(_ledger_state(root, "ledger.jsonl", book, before, today) if before else {}),
+            **_ledger_state(
+                root, "ledger-shoonya.jsonl", book, [s for s in sessions if s >= start], today
+            ),
+        }
+    return _ledger_state(root, "ledger.jsonl", book, sessions, today)
+
+
+def _ledger_state(root: Path, name: str, book: str, sessions: list[str], today: str | None) -> dict:
+    ledger = _read_jsonl(store.rotation_dir(root) / "algotest" / name)
+    if ledger is None and name != "ledger.jsonl":
+        ledger = []  # Shoonya's own site before its first upload: nothing there yet
     if ledger is None:
         return {"error": "no upload ledger yet"}
     prefix = f"{BOOK_PREFIX[book]} ·"

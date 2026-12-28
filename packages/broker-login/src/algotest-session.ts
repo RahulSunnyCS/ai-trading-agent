@@ -36,7 +36,8 @@ import { csrfToken, listViaApi } from './strategy-delete.js';
  * - the browser session is kept (`<scheduler state>/algotest-shoonya-session.json`, readable by the
  *   owner only) and used again until AlgoTest no longer accepts it;
  * - a new sign-in is refused on weekdays 09:15-15:30 IST, except by the morning login;
- * - the account's refused-login hold and TOTP window are the ones the Quantiply · Shoonya jobs keep.
+ * - the TOTP window is the one the Quantiply · Shoonya jobs keep, and their refused-login hold is obeyed;
+ *   a refusal here writes a hold of its own, so it can never stop `quantiply-disable` from logging in.
  */
 
 const CONTEXT = {
@@ -126,6 +127,8 @@ async function reopen(
     // a network failure says nothing about the session: only an answer from AlgoTest ends it
     if (/answered 4\d\d|login page|not logged in/.test(describe(error)))
       await rm(path, { force: true }).catch(() => undefined);
+    // while the market is open, never make a new Shoonya login over a blip
+    else if (marketHours()) throw error;
     return null;
   }
 }
@@ -159,6 +162,9 @@ function shoonyaStateDir(): string | null {
   return root ? join(root, 'rotation', 'quantiply') : null;
 }
 
+/** This site's own hold, apart from the shared one that `quantiply-disable` obeys. */
+const ownHold = (dir: string) => join(dir, 'login-hold-algotest-shoonya.json');
+
 async function signIn(
   browser: Browser,
   site: Site,
@@ -167,6 +173,7 @@ async function signIn(
   const dir = shoonyaStateDir();
   if (dir) {
     await checkLoginHold(creds, dir);
+    await checkLoginHold(creds, dir, ownHold(dir));
     await waitOutTotpWindow(dir, 'finvasia');
     await stampTotpWindow(dir, 'finvasia', claimedWindow());
   }
@@ -185,7 +192,7 @@ async function signIn(
   } catch (error) {
     await context.close().catch(() => undefined);
     if (error instanceof BrokerLoginError && error.kind === 'CREDENTIALS_REJECTED') {
-      if (dir) await writeLoginHold(creds, dir, describe(error));
+      if (dir) await writeLoginHold(creds, dir, describe(error), ownHold(dir));
       throw new LoginRefused(`Shoonya refused the login: ${describe(error)}`);
     }
     throw error;

@@ -4,10 +4,12 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { sendTextChecked } from '@trading/notify';
 import { chromium } from 'playwright';
-import { SHOONYA_SITE, onShoonyaSite } from './algotest-site.js';
+import { SHOONYA_SITE, onShoonyaSite, siteFile } from './algotest-site.js';
 import { algotestLogin } from './algotest.js';
 import { readAutomation } from './automation-settings.js';
 import { normalizePhone, readTelegramConfig } from './config.js';
+import { automationForSession } from './day-type.js';
+import { ledgerDays } from './deploy-plan.js';
 import { describe } from './diagnose.js';
 import {
   type QAlgo,
@@ -463,13 +465,28 @@ async function algotest(
  * Shoonya's own AlgoTest site (2026-12-28) is not squared off by the button: its only sign-in is a
  * new Shoonya login, which may end the very session its exits go through. Said, never silent.
  */
-function shoonyaSiteByHand(today: string): Report | null {
+export async function shoonyaSiteByHand(
+  dataRoot: string | undefined,
+  today: string,
+): Promise<Report | null> {
   if (!onShoonyaSite({ day: today })) return null;
   try {
-    const row = readAutomation().rows['algotest.finvasia'];
-    if (!row.upload || row.list === 'none') return null;
+    // what was deployed today counts whatever the settings say now; else today's list, rules included
+    const ledger = join(
+      dataRoot ?? '',
+      'rotation',
+      'algotest',
+      siteFile(SHOONYA_SITE, 'deploy-ledger.jsonl'),
+    );
+    const deployed =
+      !dataRoot ||
+      (existsSync(ledger) && ledgerDays(await readFile(ledger, 'utf8')).includes(today));
+    if (!deployed) {
+      const row = (await automationForSession({ day: today })).rows['algotest.finvasia'];
+      if (!row.upload || row.list === 'none') return null;
+    }
   } catch {
-    // unreadable settings: say it anyway
+    // unreadable settings or ledger: say it anyway
   }
   return {
     platform: SHOONYA_SITE.name,
@@ -691,7 +708,7 @@ async function applyStop(
       run: () => algotest(local, log, values.headed, prior.get('AlgoTest')),
     },
   ]);
-  const byHand = shoonyaSiteByHand(local.today);
+  const byHand = await shoonyaSiteByHand(dataRoot, local.today);
   if (byHand) reports.push(byHand);
   const logPath = dataRoot
     ? stopLogPath(dataRoot, local.today)

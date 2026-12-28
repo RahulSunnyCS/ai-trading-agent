@@ -175,7 +175,7 @@ export const errorPatterns = {
   totpRejected:
     /invalid\s*(totp|otp)|totp.*(invalid|incorrect|expired)|otp.*(invalid|incorrect|expired)/i,
   credentialsRejected:
-    /invalid\s*(password|pin|mpin|credential|user)|incorrect\s*(password|pin|mpin)|blocked|locked|too many/i,
+    /invalid\s*(password|pin|mpin|credential|user)|(incorrect|wrong)\s*(password|pin|mpin)|blocked|locked|too many/i,
   loginWindowClosed:
     /only possible between|trading days|login.*(not allowed|window|timing)|allowed between|08:15|15:40/i,
 };
