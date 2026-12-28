@@ -288,9 +288,10 @@ set the GitHub repository variable of the same name too, or the backup login kee
   09:15-15:30. A refused password is held until `.env` changes, in this site's own hold (`login-hold-algotest-shoonya.json` in
   `rotation/quantiply/`): the Quantiply · Shoonya hold is obeyed but never written, so `quantiply-disable` can still log in.
 - Not covered there: the trade monitor (says so) and the stop button (its report says to square off by hand).
-- **Not yet seen signed in** (2026-12-28): what follows Shoonya's page, the site's broker sheet ("Shoonya - " or
-  "Finvasia - " accepted), its `GET /brokers` (`Broker.ShoonyaPartner`) and how long a session lasts come from the
-  site's public scripts or are assumed.
+- First signed in on 2026-12-28, 18:52: the evening upload saved three strategies there (plan shown: 4 deploys).
+  /live is covered by "Enter your telegram account" until one is linked: `openLive` (`src/live-ready.ts`) has any
+  click behind it close it with its own X. Still unseen: the broker sheet ("Shoonya - " or "Finvasia - " accepted),
+  its `GET /brokers` (`Broker.ShoonyaPartner`) and how long a session lasts.
 
 ## AlgoTest daily book stop (2026-11-27)
 

@@ -277,6 +277,10 @@ export const strategyPage = {
 const SHEET_SAVE = /^(Setup|Update) Execution Settings$/;
 
 export const livePage = {
+  /** "Enter your telegram account": covers /live until the account has one linked (2026-12-28). */
+  telegramBox: (page: Page) => page.getByTestId('contact-verification-modal'),
+  telegramBoxClose: (page: Page) =>
+    page.getByTestId('contact-verification-modal').getByRole('button', { name: /^close$/i }),
   // "n/6 Strategy Deployed" until late October 2026; "Deployed Strategies" on 2026-11-02
   header: (page: Page): Locator =>
     page.getByText(/^(\d+\/\d+ Strategy Deployed|Deployed Strategies)$/).first(),

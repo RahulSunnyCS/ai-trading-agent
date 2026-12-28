@@ -22,6 +22,14 @@ after(async () => {
 });
 
 const ORIGIN = 'https://stand-in.test';
+/** The Telegram box as shoonya.algotest.in/live drew it on 2026-12-28, classes left out. */
+const TELEGRAM_BOX = `<button id="setup" onclick="document.title='clicked'">Setup Execution</button>
+<div data-testid="contact-verification-modal" style="position:fixed;inset:0;z-index:50">
+  <span>Enter Your telegram account</span>
+  <button type="button" title="close" onclick="this.parentElement.remove()"><svg width="20" height="20"></svg></button>
+  <input placeholder="Enter your telegram username">
+  <button onclick="document.title='linked'">Link Telegram</button>
+</div>`;
 const HTML = `<p id="count">0 Deployed</p>
 <script>
   fetch('/api/execution/v2/executions?environment=live&is_signal=false')
@@ -29,12 +37,12 @@ const HTML = `<p id="count">0 Deployed</p>
     .then((rows) => { document.getElementById('count').textContent = rows.length + ' Deployed'; });
 </script>`;
 
-async function standIn(answer: { delayMs: number; status: number }): Promise<Page> {
+async function standIn(answer: { delayMs: number; status: number }, extra = ''): Promise<Page> {
   assert.ok(browser);
   const page = await (await browser.newContext()).newPage();
   await page.route(`${ORIGIN}/**`, async (route) => {
     if (!route.request().url().includes('/execution/'))
-      return route.fulfill({ contentType: 'text/html', body: HTML });
+      return route.fulfill({ contentType: 'text/html', body: HTML + extra });
     await new Promise((r) => setTimeout(r, answer.delayMs));
     return route.fulfill({
       status: answer.status,
@@ -51,6 +59,17 @@ describe('openLive', () => {
     const page = await standIn({ delayMs: 700, status: 200 });
     await openLive(page, `${ORIGIN}/live`, 10_000);
     assert.equal(await page.locator('#count').innerText(), '2 Deployed');
+    await page.context().close();
+  });
+
+  it('a click behind the Telegram box closes it, links nothing and goes through', async (t) => {
+    if (skip) return t.skip(skip);
+    const page = await standIn({ delayMs: 0, status: 200 }, TELEGRAM_BOX);
+    // opened again before each strategy: the watch is set once a page
+    await openLive(page, `${ORIGIN}/live`, 10_000);
+    await openLive(page, `${ORIGIN}/live`, 10_000);
+    await page.locator('#setup').click({ timeout: 5_000 });
+    assert.equal(await page.title(), 'clicked');
     await page.context().close();
   });
 
