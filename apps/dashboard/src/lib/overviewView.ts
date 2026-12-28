@@ -209,15 +209,15 @@ export function rulesLine(rules: MomentumLiveRules | null): StatusLine {
 
 const IST_OFFSET_MS = 330 * 60_000;
 
-/** Friday before 14:15 IST, when the Momentum orders need today's Kite login. */
+/** Friday before 10:00 IST, when the Momentum orders need today's Kite login. */
 export function beforeFridayOrders(now: number): boolean {
   const ist = new Date(now + IST_OFFSET_MS);
-  return ist.getUTCDay() === 5 && ist.getUTCHours() * 60 + ist.getUTCMinutes() < 14 * 60 + 15;
+  return ist.getUTCDay() === 5 && ist.getUTCHours() * 60 + ist.getUTCMinutes() < 10 * 60;
 }
 
 /**
  * Kite (the Momentum money's broker): logged in today or not. Its token dies at 06:00 each day
- * and only Friday's 14:15 orders need it, so a missing login warns only on a Friday morning.
+ * and only Friday's 09:35 orders need it, so a missing login warns only on a Friday morning.
  */
 export function kiteLine(kite: KiteStatus | null, now: number): StatusLine {
   if (!kite) return { label: 'Kite', text: 'status unavailable', tone: 'neutral' };
@@ -230,12 +230,12 @@ export function kiteLine(kite: KiteStatus | null, now: number): StatusLine {
     };
   }
   if (kite.holdingsSource === 'kite' && beforeFridayOrders(now)) {
-    return { label: 'Kite', text: 'not logged in today · log in before 14:15', tone: 'warn' };
+    return { label: 'Kite', text: 'not logged in today · log in before 10:00', tone: 'warn' };
   }
   return kite.holdingsSource === 'kite'
     ? {
         label: 'Kite',
-        text: 'not logged in today · needed for the Fri 14:15 orders',
+        text: 'not logged in today · needed for the Fri 09:35 orders',
         tone: 'neutral',
       }
     : { label: 'Kite', text: 'not logged in today', tone: 'neutral' };

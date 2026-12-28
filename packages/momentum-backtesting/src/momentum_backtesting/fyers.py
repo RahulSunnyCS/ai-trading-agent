@@ -16,6 +16,7 @@ credentials go. `substitute()` / `serves()` below are the whole hook: `daily_can
 callers use `serves(creds, symbol)` to send a symbol it cannot map to the public source.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -200,22 +201,35 @@ def probe_token(creds: Credentials) -> str:
     )
     result = "unknown"
     try:
-        body = json.load(urllib.request.urlopen(request, timeout=5))
-        if body.get("s") == "ok":
-            result = "valid"
-        elif body.get("s") == "error" and re.search(
-            r"authenticat|token|expired", str(body.get("message", "")), re.I
-        ):
-            result = "rejected"
+        result = _probe_verdict(json.load(urllib.request.urlopen(request, timeout=5)))
     except urllib.error.HTTPError as error:
-        # Only 401. A 403 is Fyers' gateway turning the client away, not a verdict on the token.
+        # Fyers answers a dead token with an HTTP error carrying its own JSON verdict: 400
+        # {"code": -16, "message": "Token is Invalid or Expired"} on /profile. Read it. A 401
+        # is a rejection whatever the body; a 403 is Fyers' gateway turning the client away
+        # (a plain-text "error code: 1010"), not a verdict on the token, so it stays unknown.
         if error.code == 401:
             result = "rejected"
+        elif error.code != 403:
+            with contextlib.suppress(OSError, ValueError):
+                result = _probe_verdict(json.loads(error.read() or b"{}"))
     except (OSError, ValueError):
         pass
     if result != "unknown":
         _probe_cache[key] = (time.monotonic(), result)
     return result
+
+
+def _probe_verdict(body: object) -> str:
+    """A /profile answer as 'valid', 'rejected' (an error naming the token) or 'unknown'."""
+    if not isinstance(body, dict):
+        return "unknown"
+    if body.get("s") == "ok":
+        return "valid"
+    if body.get("s") == "error" and re.search(
+        r"authenticat|token|expired", str(body.get("message", "")), re.I
+    ):
+        return "rejected"
+    return "unknown"
 
 
 def save_token_to_db(creds: Credentials) -> bool:

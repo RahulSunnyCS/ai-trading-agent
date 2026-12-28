@@ -79,7 +79,11 @@ Cloudflare Access signs people in instead and the middleware only verifies its s
 
 **Next.js 16 (BL-157; the bundler is in technical.md's Frontend row):** a webpack-only option
 (a `webpack()` hook in `next.config.ts`) makes Turbopack refuse to build, so a loader goes under
-`turbopack.rules`. `agentRules: false` stops `next dev` appending to `AGENTS.md`. `next dev`
+`turbopack.rules`. `agentRules: false` stops `next dev` appending its documentation rules to
+`AGENTS.md`; the short upgrade-reminder block there is `next dev`'s too (`experimental.agentUpgrade:
+'security'`), so leave it. OpenNext patches Next's internals: upgrade `next` and
+`@opennextjs/cloudflare` together, and load a page on `cf:preview` (with 16.5.2, OpenNext 1.20.13
+built cleanly and then answered 500 on every page). `next dev`
 builds into `.next/dev` and rewrites the tracked `next-env.d.ts` to import `./.next/dev/types/*`;
 dev-stack puts it back only after a `start:prod` build, so after `bun run start` restore it
 (`git checkout -- next-env.d.ts`) rather than committing it. Because `next build` leaves

@@ -1012,7 +1012,7 @@ export interface MomentumOrderPreviewJob {
   error: string | null;
 }
 
-/** Friday's orders planned early (owner, 2026-11-05): the plan the 14:15 run would make, lots
+/** Friday's orders planned early (owner, 2026-11-05): the plan the order day's run would make, lots
  * included, kept in the state dir only. Nothing in the catalog changed; the Friday run replaces it. */
 export type MomentumTentativeOrders = Omit<
   MomentumOrders,

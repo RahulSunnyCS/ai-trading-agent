@@ -3,7 +3,7 @@
 Rules and workflow: [README.md](README.md). New item: copy [_TEMPLATE.md](_TEMPLATE.md).
 Committed work lives in [`../TODO.md`](../TODO.md).
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Open
 
@@ -103,6 +103,8 @@ Sorted by priority (P0 first), then ID.
 | [BL-220](BL-220-friday-size-down.md) | Friday size-down: trade fewer Adaptive picks on Fridays (drop the lowest pick, skip, or no starts from 13:00), tested on NIFTY 2022–24 and 20 forward Fridays, not the days that suggested it | P2 | In progress; Phase 1 passed narrowly (NIFTY 2022–24: Friday ₹81 vs ₹192, p 0.012); A2 on 2021–24 NIFTY T1: R1 and R2 pass, R3 fails; Phase 2 waits for 20 Fridays (~2 Apr 2027) | research | options |
 | [BL-227](BL-227-options-overlay-backtest.md) | Options overlay backtest: run a Momentum strategy's picks as bought stock options from the dashboard, calls and puts (downward momentum, market switch); book vs shares, minimum capital, winners, trades | P2 | In progress (page built; daily data refresh open) | feature | momentum / options / dashboard |
 | [BL-230](BL-230-options-overlay-rescore.md) | Re-score the options-overlay record after the PR #450–#454 review fixes: BL-226 with the ban rule, BL-228's registered extras, BL-229 round 1 on the fixed engine, BL-227's parity figure | P2 | Planned | research | momentum / options |
+| [BL-261](BL-261-angel-one-login-missed-activation.md) | AlgoTest: an Angel One login that does not stick leaves its list unactivated (17 Dec: Core not deployed by the morning jobs) | P2 | Idea | bug | broker-login |
+| [BL-262](BL-262-external-ssd-nearly-full.md) | External SSD nearly full (2.4 GB free on 17 Dec): jobs fail with "no space left on device" | P2 | Idea | chore | infra |
 | [BL-007](BL-007-momentum-ui-polish.md) | Momentum UI polish from the 2026-10-04 review | P3 | Planned | improvement | dashboard |
 | [BL-023](BL-023-personalities-over-history.md) | Personalities as strategy-plus-filters over historical data | P3 | Idea | research | options |
 | [BL-028](BL-028-month-3-workbench-decision.md) | Month-3 decision: is the workbench worth offering beyond friends? | P3 | Planned | research | cross-cutting |

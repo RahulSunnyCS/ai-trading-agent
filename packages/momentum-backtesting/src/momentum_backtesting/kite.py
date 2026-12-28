@@ -176,7 +176,7 @@ def holdings(creds: Credentials) -> list[dict]:
     """The account's delivery holdings, read-only: one dict per symbol with `symbol`,
     `quantity` (settled + T1, so a buy from the day before counts) and `avg_price`.
 
-    A buy or sale placed today is not in it until the next day; the Friday 14:15 snapshot is
+    A buy or sale placed today is not in it until the next day; the order-day snapshot is
     taken on a day the owner does not trade (they buy on Mondays). Pledged shares stay in
     `quantity`, so collateral is still counted as held."""
     rows = _request("/portfolio/holdings", token=_auth(creds))

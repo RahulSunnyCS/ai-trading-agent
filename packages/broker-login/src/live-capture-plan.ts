@@ -47,6 +47,8 @@ export interface StrategyLine {
   day: string;
   platform: LivePlatform;
   broker: LiveBroker | string;
+  /** `shoonya`: read on shoonya.algotest.in (section `algotest.finvasia`); absent = algotest.in */
+  site?: 'shoonya';
   name: string;
   /** the rotation variant when the name is the tool's (`T1 · <variant>`), else null */
   variant: string | null;
@@ -125,7 +127,7 @@ const paise = (rupees: number) => Math.round(rupees * 100);
 /** AlgoTest's broker enum (`Broker.Finvasia`) as the settings rows name it. */
 export function algotestBroker(brokerType: string): LiveBroker | string {
   const b = brokerType.replace(/^Broker\./, '').toLowerCase();
-  if (b === 'finvasia' || b === 'shoonya') return 'finvasia';
+  if (b === 'finvasia' || b === 'shoonya' || b === 'shoonyapartner') return 'finvasia';
   if (b === 'angelone') return 'angelone';
   return b || 'unknown';
 }
@@ -537,9 +539,12 @@ export function parseLiveFile(text: string): LiveLine[] {
 
 export const sectionKey = (platform: string, broker: string) => `${platform}.${broker}`;
 
-/** The section a strategy line belongs to (AlgoTest is one account read once: `all`). */
+/** The section a strategy line belongs to (an AlgoTest site is one account, read once). */
 export function sectionOf(line: StrategyLine): string {
-  return sectionKey(line.platform, line.platform === 'algotest' ? 'all' : String(line.broker));
+  return sectionKey(
+    line.platform,
+    line.platform === 'algotest' && line.site !== 'shoonya' ? 'all' : String(line.broker),
+  );
 }
 
 /** The wanted sections (`algotest.all`, `quantiply.<broker>`) a day's file does not have as ok. */
@@ -566,7 +571,7 @@ export function backfillDays(
   today: string,
   firstDay: string | null,
   files: Map<string, LiveLine[]>,
-  wanted: string[],
+  wanted: string[] | ((day: string) => string[]),
   isTradingDay: (day: string) => boolean,
   maxDays = 5,
 ): string[] {
@@ -579,7 +584,11 @@ export function backfillDays(
     if (day < firstDay) break;
     if (!isTradingDay(day)) continue;
     seen += 1;
-    if (sectionsToRead(files.get(day) ?? null, wanted).length) out.push(day);
+    if (
+      sectionsToRead(files.get(day) ?? null, typeof wanted === 'function' ? wanted(day) : wanted)
+        .length
+    )
+      out.push(day);
   }
   return out.reverse();
 }
@@ -629,7 +638,12 @@ export function summarizeCapture(lines: LiveLine[]): string[] {
   const out: string[] = [];
   for (const l of lines) {
     if (l.kind === 'section') {
-      const where = l.platform === 'algotest' ? 'AlgoTest' : `Quantiply · ${l.broker}`;
+      const where =
+        l.platform === 'algotest'
+          ? l.broker === 'all'
+            ? 'AlgoTest'
+            : 'AlgoTest · Shoonya'
+          : `Quantiply · ${l.broker}`;
       out.push(l.ok ? `${where}: ${l.strategies} strategies` : `${where}: NOT READ (${l.error})`);
     }
   }

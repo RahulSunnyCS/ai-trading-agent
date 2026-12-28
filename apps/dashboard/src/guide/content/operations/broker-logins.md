@@ -92,12 +92,12 @@ the hosted dashboard's `/api/momentum/kite/callback`, so a login works from your
 |---|---|
 | Not configured | The two settings are missing from `.env`. |
 | Connected | Today's login is valid, until 06:00 IST tomorrow. The account ID is shown. |
-| Not logged in today | Log in before Friday's 14:15 orders, or before Monday's open. |
+| Not logged in today | Log in before Friday's 09:35 orders. |
 
 On every trading day the 08:02 morning login (with Angel One and AlgoTest) can log in to Kite for you
 (`KITE_AUTO_LOGIN=on` in `.env`, with your Kite user ID, password and TOTP key; off by default).
 Its result is in the 08:10 message, and a failure is sent at once; the card then shows Not logged
-in today and the reminders below still come. Zerodha says automating its login is not allowed, so
+in today, and the Friday orders message says when Kite could not be read. Zerodha says automating its login is not allowed, so
 switching it on is a risk to the Kite account you accept.
 
 **Login with Kite** opens Kite's own login page in a new tab. After you log in, Kite sends the
@@ -107,10 +107,7 @@ reads your holdings straight away. It works from your phone, with the same two t
 the laptop as for Fyers.
 
 The card's last line shows the last read: how many holdings, the free cash, and what was left
-out as options margin (LIQUIDBEES and gold bonds). A **13:30 Friday** job (`kite-login-reminder`)
-and an **08:45 Monday** job (`kite-login-reminder-monday`, trading Mondays; see [Jobs](app:/jobs))
-send a Telegram reminder, with a link to this screen, when Kite is the holdings source and you
-have not logged in that day; they say nothing otherwise.
+out as options margin (LIQUIDBEES and gold bonds).
 
 ## AlgoTest logins
 

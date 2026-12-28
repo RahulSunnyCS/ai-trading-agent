@@ -11,7 +11,7 @@ Personal preferences for this browser, what the daily automation does on AlgoTes
 | Navigation | Show, hide and reorder sidebar tabs, section by section. Settings and this Guide cannot be hidden. The last section, **Archived engine** (Trades, P&L, Personalities, Regimes, Coverage, Billing), starts hidden; show any of them here. **Reset** puts the default back, archive hidden. |
 | Browser alerts | A warning in the dashboard before the Fyers token expires. |
 | Automation | What the daily jobs do (below). |
-| Telegram alerts | One level per message type: **On**, **Failures only** (its problems are sent, its routine "it worked" reports are not) or **Off**. Every message has a line here: broker logins, Quantiply, the 09:16 pick, the 16:00 result, the momentum messages, the options evening summary, the morning summary, the trade monitor, scheduler failures, missed runs and recoveries, the digest and the backup. Defaults: the momentum preview and "recovered" off; the momentum journal check, live-rules status, options evening summary and the 15:40 Quantiply switch-off failures only; the rest on. The -₹8,000 loss alert and a live-money rule that is hit always send. |
+| Telegram alerts | One level per message type: **On**, **Failures only** (its problems are sent, its routine "it worked" reports are not) or **Off**. Every message has a line here: broker logins, Quantiply, the 09:16 pick, the 16:00 result, the momentum messages, the options evening summary, the morning summary, the trade monitor, scheduler failures, missed runs and recoveries, the digest and the backup. The Friday Momentum jobs send nothing by themselves: one orders message on the order day, and one on Friday evening only when something needs you. Defaults: the momentum preview and "recovered" off; the momentum journal check, live-rules status, options evening summary and the 15:40 Quantiply switch-off failures only; the rest on. The -₹8,000 loss alert and a live-money rule that is hit always send. |
 | Account | The dashboard is protected by a single shared password when it runs on your own computer in production mode (`bun run start:prod`); when it is hosted behind Cloudflare Access, signing in is a Google sign-in or an emailed code instead. In local dev mode there is no sign-in. **Log out** ends your session. |
 | About | What the dashboard is connected to. **Developer mode** shows each screen's list of unfinished work next to its title. |
 
@@ -33,7 +33,11 @@ Three master switches, then one block per platform and broker.
 - **Automated uploads:** the evening and 09:16 top-up uploads.
 - **Automated deployment:** deploying the uploaded strategies. Deploying also stays off until its `.env` switch is on.
 
-**Blocks.** There are four: AlgoTest · Shoonya, AlgoTest · Angel One, Quantiply · Angel One and Quantiply · Shoonya. Each has:
+**Blocks.** There are four: AlgoTest · Shoonya, AlgoTest · Angel One, Quantiply · Angel One and Quantiply · Shoonya.
+
+From the session of 29 December 2026, **AlgoTest · Shoonya** uses its own site, [shoonya.algotest.in](https://shoonya.algotest.in), with its own strategies and deploys. **AlgoTest · Angel One** stays on algotest.in. The stop button and the trade monitor do not reach the Shoonya site: square off there by hand.
+
+Each block has:
 
 - **Log in at 08:00:** this broker is logged in on this platform.
 - **List:** which picks this platform gets, if any:

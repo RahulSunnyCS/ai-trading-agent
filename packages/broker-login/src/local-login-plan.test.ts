@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { classifyError } from './algotest.js';
 import { DEFAULT_AUTOMATION } from './automation-settings.js';
 import {
   type LoginResult,
+  REFUSED,
   allLoggedIn,
   changedSecrets,
   fallback,
@@ -45,6 +47,21 @@ describe('the Mac login (BL-172)', () => {
       ),
       null,
     );
+  });
+
+  it('a refused or held Shoonya login never goes to GitHub', () => {
+    for (const said of [
+      'Shoonya refused the login: Too many attempts',
+      'Invalid Input : Wrong Password',
+      'Invalid user',
+      'Quantiply · Shoonya: login held since 2026-12-29 after a refused login',
+    ])
+      assert.equal(REFUSED.test(`shoonya.algotest.in: ${said}`), true, said);
+    assert.equal(
+      REFUSED.test('submitted but never returned to https://shoonya.algotest.in'),
+      false,
+    );
+    assert.equal(classifyError('Invalid Input : Wrong Password'), 'CREDENTIALS_REJECTED');
   });
 
   it('all logged in: nothing for GitHub', () => {
