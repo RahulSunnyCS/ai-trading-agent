@@ -18,6 +18,7 @@ import {
   claimedWindow,
   quantiplyCredentials,
   stampTotpWindow,
+  takeLoginLock,
   waitOutTotpWindow,
   writeLoginHold,
 } from './quantiply-session.js';
@@ -165,12 +166,26 @@ function shoonyaStateDir(): string | null {
 /** This site's own hold, apart from the shared one that `quantiply-disable` obeys. */
 const ownHold = (dir: string) => join(dir, 'login-hold-algotest-shoonya.json');
 
+/** One sign-in, under the account's login lock: no other Shoonya login may type the same code. */
 async function signIn(
   browser: Browser,
   site: Site,
 ): Promise<{ context: BrowserContext; page: Page }> {
-  const creds: QCredentials = quantiplyCredentials('finvasia');
   const dir = shoonyaStateDir();
+  const release = dir ? await takeLoginLock(dir, 'finvasia') : null;
+  try {
+    return await signInOnce(browser, site, dir);
+  } finally {
+    await release?.();
+  }
+}
+
+async function signInOnce(
+  browser: Browser,
+  site: Site,
+  dir: string | null,
+): Promise<{ context: BrowserContext; page: Page }> {
+  const creds: QCredentials = quantiplyCredentials('finvasia');
   if (dir) {
     await checkLoginHold(creds, dir);
     await checkLoginHold(creds, dir, ownHold(dir));
