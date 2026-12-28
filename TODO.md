@@ -995,7 +995,7 @@ Angel One stays on `algotest.in`. How it works: `packages/broker-login/CLAUDE.md
 | # | Task | Owner | State |
 |---|---|---|---|
 | 3.53.1 | Login, upload, setup, activation, book stop, 15:35 check and live capture per site, from the session of 29 Dec | claude | Built 2026-12-28, tested on stand-in pages only |
-| 3.53.2 | First real sign-in after the close: the account opens, a plan is not asked for, strategies save, the broker sheet's name for Shoonya | claude→owner | Open |
+| 3.53.2 | First real sign-in after the close: the account opens, a plan is not asked for, strategies save, the broker sheet's name for Shoonya | claude→owner | Upload worked 2026-12-28 18:52 (17:52 failed: AlgoTest could not reach Shoonya). Setup was stopped by a "link Telegram" box on /live; the tool now closes it. The activation sheet is still unseen |
 | 3.53.3 | Stop button and trade monitor on the Shoonya site (both switched off today; they say it is not covered) | - | Open |
 
 ### 3.51 One Momentum message a week, and orders on complete data
