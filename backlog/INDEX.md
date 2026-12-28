@@ -105,6 +105,7 @@ Sorted by priority (P0 first), then ID.
 | [BL-230](BL-230-options-overlay-rescore.md) | Re-score the options-overlay record after the PR #450–#454 review fixes: BL-226 with the ban rule, BL-228's registered extras, BL-229 round 1 on the fixed engine, BL-227's parity figure | P2 | Planned | research | momentum / options |
 | [BL-261](BL-261-angel-one-login-missed-activation.md) | AlgoTest: an Angel One login that does not stick leaves its list unactivated (17 Dec: Core not deployed by the morning jobs) | P2 | Idea | bug | broker-login |
 | [BL-262](BL-262-external-ssd-nearly-full.md) | External SSD nearly full (2.4 GB free on 17 Dec): jobs fail with "no space left on device" | P2 | Idea | chore | infra |
+| [BL-263](BL-263-close-one-widesl-on-early-decay.md) | Close one Widesl early once 60 / 75% of the day's expected ATM straddle decay has happened before 12:00, with a profit condition; against the unchanged book and a same-minute placebo | P2 | Planned; Phase 0 drafted, waiting for the owner's answers | research | options |
 | [BL-007](BL-007-momentum-ui-polish.md) | Momentum UI polish from the 2026-10-04 review | P3 | Planned | improvement | dashboard |
 | [BL-023](BL-023-personalities-over-history.md) | Personalities as strategy-plus-filters over historical data | P3 | Idea | research | options |
 | [BL-028](BL-028-month-3-workbench-decision.md) | Month-3 decision: is the workbench worth offering beyond friends? | P3 | Planned | research | cross-cutting |
