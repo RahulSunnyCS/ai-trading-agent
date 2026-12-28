@@ -33,7 +33,11 @@ Three master switches, then one block per platform and broker.
 - **Automated uploads:** the evening and 09:16 top-up uploads.
 - **Automated deployment:** deploying the uploaded strategies. Deploying also stays off until its `.env` switch is on.
 
-**Blocks.** There are four: AlgoTest · Shoonya, AlgoTest · Angel One, Quantiply · Angel One and Quantiply · Shoonya. Each has:
+**Blocks.** There are four: AlgoTest · Shoonya, AlgoTest · Angel One, Quantiply · Angel One and Quantiply · Shoonya.
+
+From the session of 29 December 2026, **AlgoTest · Shoonya** uses its own site, [shoonya.algotest.in](https://shoonya.algotest.in), with its own strategies and deploys. **AlgoTest · Angel One** stays on algotest.in. The stop button and the trade monitor do not reach the Shoonya site: square off there by hand.
+
+Each block has:
 
 - **Log in at 08:00:** this broker is logged in on this platform.
 - **List:** which picks this platform gets, if any:

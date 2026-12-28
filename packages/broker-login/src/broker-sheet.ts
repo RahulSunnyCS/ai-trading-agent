@@ -1,6 +1,6 @@
 import type { Locator } from 'playwright';
 import type { Broker } from './automation-settings.js';
-import { BROKER_LABELS, checkBrokerSheet } from './deploy-plan.js';
+import { BROKER_LABELS, checkBrokerSheet, isBrokerRow } from './deploy-plan.js';
 
 /** How long the sheet must hold still, and how long to wait for that. */
 export interface SheetTiming {
@@ -19,8 +19,9 @@ const rowOf = (box: Locator) => box.locator('xpath=..');
 const cardOf = (box: Locator) =>
   box.locator('xpath=ancestor::div[contains(@class,"grid-cols-4")][1]');
 const isChecked = (box: Locator) => box.evaluate((e) => (e as HTMLInputElement).checked);
+/** The wanted broker (by its display name) whose row this is. */
 const wantedLabel = (row: string, byLabel: ReadonlyMap<string, number>) =>
-  [...byLabel.keys()].find((w) => row.startsWith(`${w} - `));
+  Object.entries(BROKER_LABELS).find(([b, l]) => byLabel.has(l) && isBrokerRow(row, b))?.[1];
 
 /**
  * Wait until the sheet is `ready` and its text, ticks and numbers have not changed for `quietMs`.

@@ -176,6 +176,9 @@ jobs:
           SHOONYA_CLIENT_ID: ${{ secrets.SHOONYA_CLIENT_ID }}
           SHOONYA_PASSWORD: ${{ secrets.SHOONYA_PASSWORD }}
           SHOONYA_TOTP_SECRET: ${{ secrets.SHOONYA_TOTP_SECRET }}
+          # Set beside the Mac's .env switch, so the backup signs in to the same AlgoTest site for
+          # Shoonya (algotest-site.ts). Unset = the built-in date.
+          ALGOTEST_SHOONYA_SITE_FROM: ${{ vars.ALGOTEST_SHOONYA_SITE_FROM }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           # A dispatch's own input wins; otherwise the repository variable BROKER_LOGIN_ONLY (set in

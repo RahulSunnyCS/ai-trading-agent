@@ -15,14 +15,16 @@ Ledgers (written by `packages/broker-login`):
   pick is uploaded for a session when an algo of that name and weekday was created and not
   deleted since. Switching on is the deploy ledger (`deploy-ledger.jsonl`,
   `deploy-ledger-<broker>.jsonl`): the last `enable` / `disable` for that name in that session.
-- AlgoTest: `rotation/algotest/ledger.jsonl`, `upload` / `delete` lines with `id`, `name`
-  (`T1 · N_dir_0917`) and `day`; a saved strategy is not tied to a weekday, so a pick is uploaded
-  when a strategy of that name was uploaded and not deleted since.
+- AlgoTest: `rotation/algotest/ledger.jsonl` (and `ledger-shoonya.jsonl` for Shoonya's own
+  site), `upload` / `delete` lines with `id`, `name` (`T1 · N_dir_0917`) and `day`;
+  a saved strategy is not tied to a weekday, so a pick is uploaded when a strategy of that name
+  was uploaded and not deleted since.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -40,6 +42,12 @@ WEEKDAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
 def _today() -> str:
     return datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+
+
+def _shoonya_site_from() -> str:
+    """First session Shoonya trades on its own AlgoTest site (`algotest-site.ts` has the rule)."""
+    raw = os.environ.get("ALGOTEST_SHOONYA_SITE_FROM", "").strip().lower()
+    return "9999-12-31" if raw == "off" else raw or "2026-12-29"
 
 
 def _weekday(day: str) -> str:
@@ -187,10 +195,33 @@ def quantiply_state(
     return out
 
 
-def algotest_state(root: Path, book: str, sessions: list[str], today: str | None = None) -> dict:
+def algotest_state(
+    root: Path,
+    book: str,
+    sessions: list[str],
+    today: str | None = None,
+    broker: str | None = None,
+) -> dict:
     """A saved AlgoTest strategy is not tied to a weekday: uploaded = uploaded for the session, or
-    held now. Deploys on /live keep no ledger here, so `enabled` is not known."""
-    ledger = _read_jsonl(store.rotation_dir(root) / "algotest" / "ledger.jsonl")
+    held now. Deploys on /live keep no ledger here, so `enabled` is not known. Shoonya (finvasia)
+    has its own AlgoTest site since 2026-12-29: those sessions are read from its own ledger only,
+    so a copy on algotest.in never shows as uploaded there."""
+    start = _shoonya_site_from()
+    if broker == "finvasia" and any(s >= start for s in sessions):
+        before = [s for s in sessions if s < start]
+        return {
+            **(_ledger_state(root, "ledger.jsonl", book, before, today) if before else {}),
+            **_ledger_state(
+                root, "ledger-shoonya.jsonl", book, [s for s in sessions if s >= start], today
+            ),
+        }
+    return _ledger_state(root, "ledger.jsonl", book, sessions, today)
+
+
+def _ledger_state(root: Path, name: str, book: str, sessions: list[str], today: str | None) -> dict:
+    ledger = _read_jsonl(store.rotation_dir(root) / "algotest" / name)
+    if ledger is None and name != "ledger.jsonl":
+        ledger = []  # Shoonya's own site before its first upload: nothing there yet
     if ledger is None:
         return {"error": "no upload ledger yet"}
     prefix = f"{BOOK_PREFIX[book]} ·"
@@ -251,7 +282,7 @@ def build(root: Path, settings: dict | None = None) -> dict:
                 state = (
                     quantiply_state(root, broker, book, days)
                     if platform == "quantiply"
-                    else algotest_state(root, book, days)
+                    else algotest_state(root, book, days, broker=broker)
                 )
                 for session in sessions:
                     st = state.get(session["day"]) if isinstance(state, dict) else None

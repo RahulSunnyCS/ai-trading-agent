@@ -539,7 +539,7 @@ const BASE_JOBS: Job[] = [
     catchUpHours: 4.5,
     group: 'quantiply',
     fixHint:
-      "First read each strategy's Deployed count on algotest.in/live (the alert says what it showed): one already deployed must not be activated again. Activate only the rest by hand (Activate, tick both brokers); then: cd packages/broker-login && node_modules/.bin/tsx src/strategy-deploy.ts --latest t1 --morning  (dry run)",
+      "First read each strategy's Deployed count on /live, algotest.in or shoonya.algotest.in for Shoonya (the alert says what it showed): one already deployed must not be activated again. Activate only the rest by hand (Activate, tick both brokers); then: cd packages/broker-login && node_modules/.bin/tsx src/strategy-deploy.ts --latest t1 --morning  (dry run)",
   },
   {
     // BL-234 Phase 2: what used to be six jobs from 15:30 to 15:55, as one chain. Each step starts when
@@ -576,7 +576,8 @@ const BASE_JOBS: Job[] = [
         // 15:35: every pick has exited. Never run late: it was not caught up before either.
         notBefore: '15:35',
         notAfter: '15:45',
-        fixHint: 'Open algotest.in/live and untick the execution days of the T1 strategies',
+        fixHint:
+          'Open /live on the site the alert names (algotest.in, or shoonya.algotest.in for Shoonya) and untick the execution days of the T1 strategies',
       },
       {
         id: 'live-capture',
