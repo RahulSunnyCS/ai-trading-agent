@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Priority** | P2 — the owner's idea (2026-12-28); research only, on the book real money trades |
-| **Status** | In progress — Phase 0 registered 2026-12-29, before any run |
+| **Status** | Done 2026-12-29 — killed: 75% / no gate reads +₹4 a day [−45, +58] on T1's test half with a slightly deeper drawdown |
 | **Type** | research |
 | **Area** | options |
 | **Created** | 2026-12-28 |
@@ -143,6 +143,77 @@ T1 days holding a Widesl that enters before 11:55, by that index's DTE label: th
 
 Core: 154 of 184 and 203 of 290.
 
+## Result (2026-12-29)
+
+**Killed.** The variant chosen on the learning half, 75% with no profit condition, fails both pass marks on the
+test half: the gain is +₹4 a day with an interval across zero, and the drawdown is slightly
+deeper. One lot a pick, after 0.5% slippage and charges (`ruletest/charges.py`), under the book stop.
+
+### Learning half, 2025-01-10 → 2025-10-08 (184 days), T1
+
+The unchanged book made +₹791 a day.
+
+| Variant | Days fired | Better than holding | Change a day [90%] | Change per fired day | Against P1, per fired day [90%] | Deepest drawdown | Losing days |
+|---|---|---|---|---|---|---|---|
+| 60% / no gate | 65 | 24 | −₹79 [−234, +82] | −₹225 | +₹137 [−290, +630] | ₹34,469 → ₹42,242 | 84 → 81 |
+| 60% / ₹500 | 48 | 16 | −₹90 [−232, +60] | −₹345 | +₹734 [+213, +1,324] | ₹34,469 → ₹38,338 | 84 → 82 |
+| 60% / ₹2000 | 21 | 4 | −₹81 [−190, +40] | −₹710 | +₹152 [−318, +615] | ₹34,469 → ₹33,334 | 84 → 83 |
+| 75% / no gate | 48 | 20 | +₹40 [−92, +178] | +₹152 | +₹440 [−93, +989] | ₹34,469 → ₹40,092 | 84 → 78 |
+| 75% / ₹500 | 33 | 12 | +₹7 [−101, +127] | +₹40 | +₹1,038 [+367, +1,682] | ₹34,469 → ₹39,286 | 84 → 82 |
+| 75% / ₹2000 | 12 | 2 | −₹26 [−117, +75] | −₹391 | +₹249 [−150, +630] | ₹34,469 → ₹35,086 | 84 → 83 |
+
+Only 75% / no gate and 75% / ₹500 were above zero with 20 or more fired days and ahead of P1; the first was higher
+and went forward. The ₹2,000 gate loses at both thresholds and fires on 12 to 21 days.
+
+### Test half, 2025-10-09 → 2026-12-24 (290 days), 75% / no gate, read once
+
+The unchanged T1 book made +₹995 a day.
+
+| Variant | Days fired | Better than holding | Change a day [90%] | Change per fired day | Against P1, per fired day [90%] | Deepest drawdown | Losing days |
+|---|---|---|---|---|---|---|---|
+| **T1 (decides)** | 32 | 13 | +₹4 [−45, +58] | +₹35 | +₹350 [−32, +760] | ₹41,060 → ₹43,237 | 110 → 109 |
+| Core (shown) | 20 | 12 | +₹92 [+29, +162] | +₹1,338 | +₹486 [−182, +1,206] | ₹70,059 → ₹62,559 | 126 → 121 |
+
+- **Return mark: fails.** Both intervals include zero.
+- **Protection mark: fails.** The drawdown had to be at least 15% shallower; it is 5% deeper. The
+  worst 5% of days are unchanged (−₹9,862): the rule does nothing for the days that hurt.
+- **Random time (P2).** Closing the same Widesl at a random check on the fired days changes the day by −₹89;
+  the rule's average beats 87% of 1,000 random draws.
+- **Core** is up +₹92 [+29, +162] a day on 20 fired days, but does not clear P1 and its drawdown is 11%
+  shallower, short of 15%. It fails the same marks, and it was registered as not deciding.
+- At 1% slippage T1 reads +₹10 [−40, +64]: the verdict does not depend on the fill assumption.
+- Median firing time 10:47 (learning 10:45). 14 later Widesl were skipped on the test half.
+
+### By days to expiry: change per fired day (days fired), 75% / no gate, T1
+
+| Index and DTE | Learning | Test |
+|---|---|---|
+| NIFTY 0 | −₹457 (9) | none |
+| NIFTY 1 | +₹545 (12) | −₹569 (10) |
+| NIFTY 2 | −₹63 (3) | −₹590 (6) |
+| NIFTY 3 | none | +₹1,250 (2) |
+| NIFTY 4 | +₹226 (7) | +₹1,186 (3) |
+| SENSEX 0 | −₹1,416 (5) | none |
+| SENSEX 1 | +₹1,678 (8) | +₹756 (9) |
+| SENSEX 2 | −₹1,124 (1) | −₹1,265 (2) |
+| SENSEX 3 | +₹413 (1) | none |
+| SENSEX 4 | −₹1,089 (2) | none |
+
+Every cell is under 20 fired days, so none can be read on its own. **NIFTY 1 DTE, the case that prompted the idea,
+changed sign**: up on 12 learning days, down on 10 test days.
+
+The rule did nothing on many days because expected decay was under 5% of the start price: NIFTY 47 and SENSEX 54
+of 184 learning days, 77 and 80 of 290 test days.
+
+### Checks and caveats
+
+- Learning: 939 of 939 pick-days equal the stored gross. Test: 25 of 1,554 differ, by at most ₹78, all on six days
+  (2026-11-06, 11-18, 11-25, 11-30, 12-02, 12-11). The first two were scored on Angel One bars and later repaired
+  from Fyers (BL-238); the same cause is likely for the other four, not checked. Both sides use the same bars.
+- 32 fired days on test is a small sample. It shows no clear gain; a small one, or a small loss, stays possible.
+- A profit gate looks good at the moment it acts (the ₹2,000 gate booked about ₹2,600 a close on learning) and still
+  lost money against holding.
+
 ## Risks
 
 - Few events per DTE. The table is a ceiling; days that actually fire will be fewer, and most DTE cells will not
@@ -175,3 +246,4 @@ Put to the owner on 2026-12-28, all answered (2026-12-29).
   equals the engine's MTM on 10,645 checks, 229 triggers found again from the bars up to their minute, one day
   worked by hand. By the registered selection **75% / no gate** goes to the test half (fired 48 of 184 days,
   +₹40 a day [−92, +178], +₹440 against P1 [−93, +989]). The test half was not simulated before this commit.
+- 2026-12-29 — test half read once for 75% / no gate: **fails both marks, killed**. Nothing live was changed.
