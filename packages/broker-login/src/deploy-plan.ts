@@ -111,6 +111,18 @@ export const BROKER_LABELS: Record<string, string> = {
   angelone: 'Angel One',
 };
 
+/**
+ * The names a broker's row may start with: shoonya.algotest.in calls the Finvasia account "Shoonya"
+ * (read in the site's own broker list, 2026-12-28; its sheet was not seen yet).
+ */
+const SHEET_LABELS: Record<string, readonly string[]> = { finvasia: ['Finvasia', 'Shoonya'] };
+
+/** Is this line of the broker sheet `broker`'s row ("<label> - <account holder>")? */
+export function isBrokerRow(line: string, broker: string): boolean {
+  const labels = SHEET_LABELS[broker] ?? [BROKER_LABELS[broker] ?? broker];
+  return labels.some((l) => line.startsWith(`${l} - `));
+}
+
 export interface BrokerSheetCheck {
   /** wanted brokers the sheet does not list */
   missing: string[];
@@ -131,7 +143,7 @@ export function checkBrokerSheet(text: string, wanted: readonly string[]): Broke
   const out: BrokerSheetCheck = { missing: [], notLoggedIn: [] };
   for (const broker of wanted) {
     const label = BROKER_LABELS[broker] ?? broker;
-    const at = lines.findIndex((l) => l.startsWith(`${label} - `));
+    const at = lines.findIndex((l) => isBrokerRow(l, broker));
     if (at < 0) {
       out.missing.push(label);
       continue;

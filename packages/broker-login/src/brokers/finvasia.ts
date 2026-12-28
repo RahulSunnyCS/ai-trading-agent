@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { SHOONYA_SITE } from '../algotest-site.js';
 import { BASE_URL, classifyError, visibleErrorText } from '../algotest.js';
 import type { Config } from '../config.js';
 import { safeScreenshot, step } from '../diagnose.js';
@@ -12,11 +13,11 @@ import { type Broker, BrokerLoginError } from './types.js';
  * screen), then returns to AlgoTest. AlgoTest's docs describe an inline form instead,
  * but a live capture showed otherwise. Same tab or popup is handled dynamically.
  */
-export const finvasia: Broker = {
+const finvasiaOn = (base: string, dataBrokerKey: string): Broker => ({
   key: 'finvasia',
   name: 'Finvasia',
   match: brokerNames.finvasia,
-  dataBrokerKey: dataBrokerKeys.finvasia,
+  dataBrokerKey,
 
   async login(page: Page, config: Config): Promise<void> {
     const popupPromise = page
@@ -25,7 +26,7 @@ export const finvasia: Broker = {
       .catch(() => null);
 
     await step(page, 'finvasia-click-login', async () => {
-      await brokerPage.actionButton(page, dataBrokerKeys.finvasia).click();
+      await brokerPage.actionButton(page, dataBrokerKey).click();
     });
 
     const popup = await popupPromise;
@@ -109,7 +110,15 @@ export const finvasia: Broker = {
     }
 
     if (!page.url().includes('/broker')) {
-      await page.goto(`${BASE_URL}/broker`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${base}/broker`, { waitUntil: 'domcontentloaded' });
     }
   },
-};
+});
+
+export const finvasia: Broker = finvasiaOn(BASE_URL, dataBrokerKeys.finvasia);
+
+/** The same account on shoonya.algotest.in, where AlgoTest calls the broker `ShoonyaPartner`. */
+export const finvasiaOnShoonyaSite: Broker = finvasiaOn(
+  SHOONYA_SITE.url,
+  dataBrokerKeys.shoonyaPartner,
+);

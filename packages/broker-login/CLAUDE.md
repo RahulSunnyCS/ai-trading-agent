@@ -269,6 +269,27 @@ week, until disabled.
   Strategy".
 
 
+## Two AlgoTest sites: Shoonya on shoonya.algotest.in (owner, 2026-12-28)
+
+From the session of 2026-12-29 the Finvasia (Shoonya) row trades through AlgoTest's site for Shoonya clients,
+`shoonya.algotest.in`; Angel One stays on `algotest.in`. `ALGOTEST_SHOONYA_SITE_FROM=YYYY-MM-DD|off` moves or undoes it.
+
+- `src/algotest-site.ts` (pure): the sites, and `algotestSites(settings, session)`: each site with the settings cut
+  down to its own rows. The uploader, the deployer (setup, activation, 15:35 check), the book stop, the live capture
+  and the morning login work site by site; one site's failure never stops the other. A split T1 (BL-209) is laid out
+  over both accounts, then cut to the site's. `--site algotest|shoonya` limits an upload or deploy run by hand.
+- Each site has its own files in `rotation/algotest/`: `ledger-shoonya.jsonl`, `deploy-ledger-shoonya.jsonl`,
+  `STOP-shoonya`. The exports are shared.
+- `src/algotest-session.ts` `openAlgotest` signs in. The Shoonya site has no phone login: its one button opens Shoonya's
+  own login page (`src/shoonya-page.ts`, shared with Quantiply · Shoonya), so **each sign-in is a Shoonya broker
+  login**. The browser session is therefore kept (`<scheduler state>/algotest-shoonya-session.json`, 0600) and used
+  until AlgoTest refuses it; only the 08:02 login signs in afresh, and nothing else signs in anew on weekdays
+  09:15-15:30. A refused password is held until `.env` changes (the hold and TOTP stamp of Quantiply · Shoonya).
+- Not covered there: the trade monitor (says so) and the stop button (its report says to square off by hand).
+- **Not yet seen signed in** (2026-12-28): what follows Shoonya's page, the site's broker sheet ("Shoonya - " or
+  "Finvasia - " accepted), its `GET /brokers` (`Broker.ShoonyaPartner`) and how long a session lasts come from the
+  site's public scripts or are assumed.
+
 ## AlgoTest daily book stop (2026-11-27)
 
 `src/broker-stop.ts` (+ pure `src/broker-stop-plan.ts`) sets each AlgoTest row's `mtmSl` (Settings ›

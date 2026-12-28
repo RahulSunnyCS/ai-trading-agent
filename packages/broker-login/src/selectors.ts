@@ -39,6 +39,14 @@ export const loginPage = {
 };
 
 /**
+ * shoonya.algotest.in/login (seen 2026-12-28): no phone form, only this button, which opens
+ * Shoonya's own login page (`finvasiaForm`). Its element was not inspected, so any role is taken.
+ */
+export const shoonyaSitePage = {
+  connect: (page: Page): Locator => page.getByText(/connect your shoonya account/i).first(),
+};
+
+/**
  * VERIFIED against a real My Brokers (2) session on 2026-09-18, in both a logged-in
  * state (during market hours) and a logged-out state (outside the 08:15-15:40 IST
  * broker login window). Findings that shaped the design:
@@ -184,6 +192,7 @@ export const brokerNames = {
 export const dataBrokerKeys = {
   angelone: 'AngelOne',
   finvasia: 'Finvasia',
+  shoonyaPartner: 'ShoonyaPartner',
 };
 
 /**

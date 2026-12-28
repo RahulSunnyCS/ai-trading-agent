@@ -4,8 +4,16 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { sendText } from '@trading/notify';
 import { type Page, type Response, chromium } from 'playwright';
-import { BASE_URL } from './algotest.js';
-import { describeSource, uploadBooks } from './automation-settings.js';
+import { missingCredentials, openAlgotest } from './algotest-session.js';
+import {
+  MAIN_SITE,
+  SHOONYA_SITE,
+  type Site,
+  algotestSites,
+  siteFile,
+  worstExit,
+} from './algotest-site.js';
+import { type Automation, describeSource, uploadBooks } from './automation-settings.js';
 import { normalizePhone, readTelegramConfig } from './config.js';
 import { automationForSession, sessionFor } from './day-type.js';
 import { parseCards, parseLive, stillDeployed } from './deploy-plan.js';
@@ -13,6 +21,7 @@ import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
 import { openLive } from './live-ready.js';
 import { algotestLoginLocked } from './login-lock.js';
 import { sessionOver } from './quantiply-plan.js';
+import { LoginHeld, LoginRefused } from './quantiply-session.js';
 import { redact, registerSecret } from './secrets.js';
 import { livePage, strategyPage } from './selectors.js';
 import { stopHeld } from './stop-hold.js';
@@ -86,11 +95,11 @@ async function listStrategies(page: Page): Promise<Listing> {
  * it is not squared off (the count may include finished instances), or an execution day ticked (it
  * would run again on that weekday). Unreadable counts as deployed. None of them is ever deleted.
  */
-async function deployedNames(page: Page, candidates: string[]): Promise<Set<string>> {
+async function deployedNames(page: Page, site: Site, candidates: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (!candidates.length) return out;
   // before this, every row reads "0 Deployed" and a deployed strategy could be deleted
-  await openLive(page, `${BASE_URL}/live`);
+  await openLive(page, `${site.url}/live`);
   await livePage
     .anyRowCount(page)
     .waitFor({ timeout: 30_000 })
@@ -105,8 +114,8 @@ async function deployedNames(page: Page, candidates: string[]): Promise<Set<stri
   return out;
 }
 
-async function freshBuilder(page: Page): Promise<void> {
-  await page.goto(`${BASE_URL}/backtest`, { waitUntil: 'domcontentloaded' });
+async function freshBuilder(page: Page, site: Site): Promise<void> {
+  await page.goto(`${site.url}/backtest`, { waitUntil: 'domcontentloaded' });
   const importButton = strategyPage.importButton(page);
   if (!(await visibleWithin(importButton, 10_000))) {
     await strategyPage.newStrategy(page).click();
@@ -120,10 +129,11 @@ async function freshBuilder(page: Page): Promise<void> {
  */
 async function uploadOne(
   page: Page,
+  site: Site,
   w: Wanted,
   sent: unknown,
 ): Promise<{ verdict: string; id?: string }> {
-  await freshBuilder(page);
+  await freshBuilder(page, site);
   await strategyPage.importInput(page).setInputFiles(w.file);
   await strategyPage.title(page, w.name).waitFor({ timeout: 15_000 });
 
@@ -252,8 +262,13 @@ async function main(): Promise<number> {
       'allow-delete': { type: 'boolean', default: false },
       'record-ids': { type: 'boolean', default: false },
       headed: { type: 'boolean', default: false },
+      site: { type: 'string' },
     },
   });
+  if (values.site && values.site !== 'algotest' && values.site !== 'shoonya') {
+    console.error('--site algotest | shoonya');
+    return 64;
+  }
   if (values['record-ids']) return recordIds(values.ledger);
   if (values.mode !== 'evening' && values.mode !== 'topup') {
     console.error(
@@ -280,18 +295,61 @@ async function main(): Promise<number> {
     console.error("evening mode runs only after 15:30 IST: today's picks may still trade");
     return 1;
   }
+  // Each AlgoTest site is its own account (algotest-site.ts): its rows' lists, its ledger. By hand
+  // (--latest / --dir) the site is asked for with --site, algotest.in by default.
+  if (!values['from-settings']) {
+    const site = values.site === 'shoonya' ? SHOONYA_SITE : MAIN_SITE;
+    return uploadSite(values, site, null);
+  }
+  // BL-211: the lists as they stand on the session uploaded: tomorrow's in the evening
+  const session = sessionFor(values.mode === 'evening');
+  const automation = await automationForSession(session);
+  const codes: number[] = [];
+  for (const run of algotestSites(automation, session)) {
+    if (values.site && values.site !== run.site.key) continue;
+    // one site's trouble (a sign-in, an export) never keeps the other from its list
+    codes.push(
+      await uploadSite(values, run.site, run.automation).catch(async (error) => {
+        const text = `❌ ${run.site.name} ${values.mode} upload: ${describe(error)}`;
+        console.error(text);
+        if (values.apply)
+          await sendText(readTelegramConfig(), redact(text), 'broker.algotest').catch(
+            () => undefined,
+          );
+        return 1;
+      }),
+    );
+  }
+  return worstExit(codes);
+}
+
+interface UploadValues {
+  dir?: string | undefined;
+  latest?: string | undefined;
+  mode?: string | undefined;
+  ledger?: string | undefined;
+  'from-settings': boolean;
+  apply: boolean;
+  'allow-delete': boolean;
+  headed: boolean;
+}
+
+/** One AlgoTest site: its lists uploaded as one plan, under one login. */
+async function uploadSite(
+  values: UploadValues,
+  site: Site,
+  automation: Automation | null,
+): Promise<number> {
   const dataRoot = process.env.TRADING_DATA_ROOT?.trim();
-  // BL-140: --from-settings uploads every list the dashboard's Settings › Automation gives
-  // AlgoTest (one account; its brokers matter only when deploying). None: hands off.
+  // BL-140: --from-settings uploads every list the dashboard's Settings › Automation gives this
+  // site's rows. None: hands off.
   let decidedBy = '';
   let books: string[] = values.latest ? [values.latest] : [];
-  if (values['from-settings']) {
-    // BL-211: the lists as they stand on the session uploaded: tomorrow's in the evening
-    const automation = await automationForSession(sessionFor(values.mode === 'evening'));
+  if (automation) {
     decidedBy = describeSource(automation);
     books = uploadBooks(automation, 'algotest');
     if (!books.length) {
-      console.log(`AlgoTest: nothing to upload (${decidedBy}); nothing changed`);
+      console.log(`${site.name}: nothing to upload (${decidedBy}); nothing changed`);
       return 0;
     }
   }
@@ -317,7 +375,7 @@ async function main(): Promise<number> {
   }
   const ledgerPath = values.ledger
     ? resolve(values.ledger)
-    : join(dataRoot ?? '', 'rotation', 'algotest', 'ledger.jsonl');
+    : join(dataRoot ?? '', 'rotation', 'algotest', siteFile(site, 'ledger.jsonl'));
   const today = istToday();
   const docs = new Map<string, unknown>();
   const bookOf = new Map<string, string>();
@@ -373,25 +431,16 @@ async function main(): Promise<number> {
   };
   const ledger = existsSync(ledgerPath) ? parseLedger(await readFile(ledgerPath, 'utf8')) : [];
 
-  const phone = process.env.ALGOTEST_PHONE?.trim();
-  const password = process.env.ALGOTEST_PASSWORD?.trim();
-  if (!phone || !password) {
-    console.error('ALGOTEST_PHONE / ALGOTEST_PASSWORD missing from .env');
+  const missing = missingCredentials(site);
+  if (missing.length) {
+    console.error(`${missing.join(' / ')} missing from .env`);
     return 1;
   }
-  registerSecret(password);
   const telegram = readTelegramConfig();
-  const label = `AlgoTest ${manifest.book.toUpperCase()} ${mode === 'evening' ? 'evening' : '09:16 top-up'} for ${manifest.day}${decidedBy ? `, ${decidedBy}` : ''}`;
+  const label = `${site.name} ${manifest.book.toUpperCase()} ${mode === 'evening' ? 'evening' : '09:16 top-up'} for ${manifest.day}${decidedBy ? `, ${decidedBy}` : ''}`;
 
   const browser = await chromium.launch({ headless: !values.headed });
-  const context = await browser.newContext({
-    viewport: VIEWPORT,
-    locale: 'en-IN',
-    timezoneId: 'Asia/Kolkata',
-    acceptDownloads: true,
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(20_000);
+  let page: Page | null = null;
   const lines: string[] = notReady.length
     ? [`not ready yet, retried later: ${notReady.join(', ')}`]
     : [];
@@ -402,12 +451,13 @@ async function main(): Promise<number> {
   let stopped = false;
 
   try {
-    await algotestLoginLocked(page, { phone: normalizePhone(phone), password }, 'strategy-upload');
-    let listing = await listStrategies(page);
+    const opened = (await openAlgotest(browser, site, 'strategy-upload')).page;
+    page = opened;
+    let listing = await listStrategies(opened);
     const existing = listing.names;
     const ownedPresent = [...existing].filter((n) => /^(T1|Core) · /.test(n));
     const deployed =
-      mode === 'evening' ? await deployedNames(page, ownedPresent) : new Set<string>();
+      mode === 'evening' ? await deployedNames(opened, site, ownedPresent) : new Set<string>();
     const p = plan(mode, wanted, ledger, existing, deployed, manifest.day);
     // A list whose export is not ready keeps its strategies until it is (no delete without a
     // replacement on the way).
@@ -448,9 +498,9 @@ async function main(): Promise<number> {
     // a later attempt can sort it out ('retry') or only the owner can ('owner').
     const notDeleted = new Map<string, 'retry' | 'owner'>();
     const ids = ownedIds(ledger);
-    const csrf = p.delete.length && values['allow-delete'] ? await csrfToken(page.context()) : '';
+    const csrf = p.delete.length && values['allow-delete'] ? await csrfToken(opened.context()) : '';
     // A STOP holds every later run's deletes until the owner has looked and removed this file.
-    const stopFile = join(dirname(ledgerPath), 'STOP');
+    const stopFile = join(dirname(ledgerPath), siteFile(site, 'STOP'));
     const held = p.delete.length > 0 && values['allow-delete'] && existsSync(stopFile);
     if (held) {
       failed = true;
@@ -469,7 +519,7 @@ async function main(): Promise<number> {
       }
       const id = ids.get(name);
       try {
-        await deleteOne(page, name, id, listing, csrf);
+        await deleteOne(opened, name, id, listing, csrf);
       } catch (error) {
         failed = true;
         const owner = error instanceof NeedsOwner;
@@ -484,7 +534,7 @@ async function main(): Promise<number> {
       lines.push(`deleted ${name}`);
       let after: Map<string, string[]>;
       try {
-        after = idsByName(await listViaApi(page.request, csrf));
+        after = idsByName(await listViaApi(opened.request, csrf));
       } catch (error) {
         failed = true;
         retryable = true; // the next attempt lists afresh and finds it gone
@@ -520,10 +570,10 @@ async function main(): Promise<number> {
       }
       try {
         const before = listing.ids;
-        let { verdict, id } = await uploadOne(page, w, docs.get(w.name));
+        let { verdict, id } = await uploadOne(opened, site, w, docs.get(w.name));
         if (!id) {
           // the save answer had no id: the one new id under this name in a fresh listing
-          listing = await listStrategies(page);
+          listing = await listStrategies(opened);
           id = newIdFor(before, listing.ids, w.name);
         }
         if (!id) {
@@ -539,8 +589,8 @@ async function main(): Promise<number> {
         failed = true;
         retryable = true;
         await record('upload', w.name, w.sha, false, describe(error));
-        await safeScreenshot(page, 'upload-failed');
-        await dumpHtml(page, 'upload-failed');
+        await safeScreenshot(opened, 'upload-failed');
+        await dumpHtml(opened, 'upload-failed');
         lines.push(`❌ upload failed: ${w.name} — ${describe(error)}`);
       }
     }
@@ -548,18 +598,19 @@ async function main(): Promise<number> {
   } catch (error) {
     failed = true;
     if (error instanceof Unsafe) stopped = true;
-    else retryable = true;
+    // a refused or held login is not sent again by a retry
+    else if (!(error instanceof LoginRefused || error instanceof LoginHeld)) retryable = true;
     lines.push(`❌ ${describe(error)}`);
-    await safeScreenshot(page, 'strategy-upload-fatal');
+    if (page) await safeScreenshot(page, 'strategy-upload-fatal');
   } finally {
     await browser.close().catch(() => undefined);
   }
 
   if (values.apply) {
     const head = stopped
-      ? `🛑 ${label}: STOPPED, a delete removed something else. Check AlgoTest now; deletes are held until the STOP file is removed`
+      ? `🛑 ${label}: STOPPED, a delete removed something else. Check ${site.url} now; deletes are held until the STOP file is removed`
       : failed
-        ? `⚠️ ${label}: check AlgoTest`
+        ? `⚠️ ${label}: check ${site.url}`
         : `✅ ${label}`;
     await sendText(telegram, redact([head, ...lines].join('\n')), 'broker.algotest').catch(
       () => undefined,

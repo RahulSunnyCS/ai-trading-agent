@@ -1,11 +1,10 @@
 import type { Browser, Page } from 'playwright';
-import { classifyError, visibleErrorText } from './algotest.js';
 import { BrokerLoginError, type BrokerResult } from './brokers/types.js';
 import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
-import { dismissOverlays, waitVisibleDismissing } from './overlays.js';
+import { dismissOverlays } from './overlays.js';
 import { QUANTIPLY_SITES, isQuantiplyLoggedInUrl, isShoonyaLoginUrl } from './quantiply-rules.js';
-import { finvasiaForm, quantiplyPage } from './selectors.js';
-import { shoonyaTotp } from './totp.js';
+import { quantiplyPage } from './selectors.js';
+import { type ShoonyaCredentials, throughShoonyaPage } from './shoonya-page.js';
 
 /**
  * The Quantiply login through Shoonya (BL-140, captured 2026-10-19): quantiply.shoonya.com/auth →
@@ -18,12 +17,6 @@ import { shoonyaTotp } from './totp.js';
  * Never screenshots a logged-in Quantiply page: the repo is public and its pages are the owner's
  * algos. Throws BrokerLoginError on failure; returns 'already' when Quantiply skips its login.
  */
-
-export interface ShoonyaCredentials {
-  userId: string;
-  password: string;
-  totpSecret: string;
-}
 
 const SITE = QUANTIPLY_SITES.finvasia;
 const SETTLE_MS = 4_000;
@@ -77,69 +70,11 @@ export async function quantiplyShoonyaLogin(
   await loginButton.click();
   const target = (await Promise.race([popupPromise, sameTab])) ?? page;
 
-  try {
-    await target.waitForLoadState('domcontentloaded');
-    if (!isShoonyaLoginUrl(target.url()))
-      await target.waitForURL(isShoonyaLoginUrl, { timeout: 30_000 });
-    await waitVisibleDismissing(
-      target,
-      finvasiaForm.userId(target).or(finvasiaForm.authorize(target)).first(),
-      30_000,
-    );
-  } catch (error) {
-    await capture(target, 'quantiply-shoonya-no-form');
-    throw new BrokerLoginError(`Shoonya's login page did not show: ${describe(error)}`, 'UNKNOWN');
-  }
-
-  if (
-    await finvasiaForm
-      .authorize(target)
-      .isVisible()
-      .catch(() => false)
-  ) {
-    await finvasiaForm.authorize(target).click();
-  } else {
-    await finvasiaForm.userId(target).fill(creds.userId);
-    await finvasiaForm.password(target).fill(creds.password);
-    // Generated last so as little of the 30-second window as possible is spent.
-    await finvasiaForm.totp(target).fill(await shoonyaTotp(creds.totpSecret));
-    await finvasiaForm.submit(target).click();
-  }
-
-  // Back on Quantiply (either tab), the consent screen, or Shoonya's error while still on its form.
-  const until = Date.now() + 60_000;
-  let landed: Page | null = null;
-  while (Date.now() < until) {
-    if (loggedIn(page)) landed = page;
-    else if (loggedIn(target)) landed = target;
-    if (landed) break;
-    if (!target.isClosed() && isShoonyaLoginUrl(target.url())) {
-      if (
-        await finvasiaForm
-          .authorize(target)
-          .isVisible()
-          .catch(() => false)
-      ) {
-        await finvasiaForm.authorize(target).click();
-      } else if (
-        (await finvasiaForm
-          .userId(target)
-          .count()
-          .catch(() => 0)) > 0
-      ) {
-        const error = await visibleErrorText(target);
-        if (error) {
-          await capture(target, 'quantiply-shoonya-error');
-          throw new BrokerLoginError(error, classifyError(error));
-        }
-      }
-    }
-    await page.waitForTimeout(1_000);
-  }
-  if (!landed) {
-    await capture(target.isClosed() ? page : target, 'quantiply-shoonya-no-return');
-    throw new BrokerLoginError('submitted but never returned to Quantiply · Shoonya', 'UNKNOWN');
-  }
+  const landed = await throughShoonyaPage(page, target, creds, {
+    name: SITE.name,
+    landed: loggedIn,
+    capture: (p, label) => capture(p, `quantiply-shoonya-${label}`),
+  });
   if (!(await stays(landed))) {
     throw new BrokerLoginError(
       'returned to Quantiply · Shoonya but it asked to log in again',

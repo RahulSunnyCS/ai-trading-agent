@@ -15,9 +15,10 @@ Ledgers (written by `packages/broker-login`):
   pick is uploaded for a session when an algo of that name and weekday was created and not
   deleted since. Switching on is the deploy ledger (`deploy-ledger.jsonl`,
   `deploy-ledger-<broker>.jsonl`): the last `enable` / `disable` for that name in that session.
-- AlgoTest: `rotation/algotest/ledger.jsonl`, `upload` / `delete` lines with `id`, `name`
-  (`T1 · N_dir_0917`) and `day`; a saved strategy is not tied to a weekday, so a pick is uploaded
-  when a strategy of that name was uploaded and not deleted since.
+- AlgoTest: `rotation/algotest/ledger.jsonl` (and `ledger-shoonya.jsonl` for Shoonya's own
+  site), `upload` / `delete` lines with `id`, `name` (`T1 · N_dir_0917`) and `day`;
+  a saved strategy is not tied to a weekday, so a pick is uploaded when a strategy of that name
+  was uploaded and not deleted since.
 """
 
 from __future__ import annotations
@@ -187,10 +188,21 @@ def quantiply_state(
     return out
 
 
-def algotest_state(root: Path, book: str, sessions: list[str], today: str | None = None) -> dict:
+def algotest_state(
+    root: Path,
+    book: str,
+    sessions: list[str],
+    today: str | None = None,
+    broker: str | None = None,
+) -> dict:
     """A saved AlgoTest strategy is not tied to a weekday: uploaded = uploaded for the session, or
-    held now. Deploys on /live keep no ledger here, so `enabled` is not known."""
-    ledger = _read_jsonl(store.rotation_dir(root) / "algotest" / "ledger.jsonl")
+    held now. Deploys on /live keep no ledger here, so `enabled` is not known. Shoonya (finvasia)
+    has its own AlgoTest site and ledger since 2026-12-29; earlier uploads are in the first."""
+    folder = store.rotation_dir(root) / "algotest"
+    ledger = _read_jsonl(folder / "ledger.jsonl")
+    own = _read_jsonl(folder / "ledger-shoonya.jsonl") if broker == "finvasia" else None
+    if own is not None:
+        ledger = [*(ledger or []), *own]
     if ledger is None:
         return {"error": "no upload ledger yet"}
     prefix = f"{BOOK_PREFIX[book]} ·"
@@ -251,7 +263,7 @@ def build(root: Path, settings: dict | None = None) -> dict:
                 state = (
                     quantiply_state(root, broker, book, days)
                     if platform == "quantiply"
-                    else algotest_state(root, book, days)
+                    else algotest_state(root, book, days, broker=broker)
                 )
                 for session in sessions:
                     st = state.get(session["day"]) if isinstance(state, dict) else None

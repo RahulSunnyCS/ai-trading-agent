@@ -56,10 +56,10 @@ export async function algotestLogin(page: Page, credentials: AlgotestCredentials
   }
 }
 
-export async function openMyBrokers(page: Page): Promise<void> {
+export async function openMyBrokers(page: Page, base: string = BASE_URL): Promise<void> {
   await step(page, 'goto-broker', async () => {
     if (!page.url().includes('/broker')) {
-      await page.goto(`${BASE_URL}/broker`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${base}/broker`, { waitUntil: 'domcontentloaded' });
     }
   });
 
@@ -106,6 +106,7 @@ export async function waitForState(
   broker: Broker,
   want: BrokerState,
   timeoutMs = 40_000,
+  base: string = BASE_URL,
 ): Promise<BrokerState> {
   const deadline = Date.now() + timeoutMs;
   const reloadAt = Date.now() + Math.floor(timeoutMs / 2);
@@ -118,10 +119,8 @@ export async function waitForState(
 
     if (!reloaded && Date.now() > reloadAt) {
       reloaded = true;
-      await page
-        .goto(`${BASE_URL}/broker`, { waitUntil: 'domcontentloaded' })
-        .catch(() => undefined);
-      await openMyBrokers(page).catch(() => undefined);
+      await page.goto(`${base}/broker`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+      await openMyBrokers(page, base).catch(() => undefined);
       continue;
     }
 

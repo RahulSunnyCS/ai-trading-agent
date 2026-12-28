@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { sendTextChecked } from '@trading/notify';
 import { chromium } from 'playwright';
+import { SHOONYA_SITE, onShoonyaSite } from './algotest-site.js';
 import { algotestLogin } from './algotest.js';
 import { readAutomation } from './automation-settings.js';
 import { normalizePhone, readTelegramConfig } from './config.js';
@@ -458,6 +459,25 @@ async function algotest(
   }
 }
 
+/**
+ * Shoonya's own AlgoTest site (2026-12-28) is not squared off by the button: its only sign-in is a
+ * new Shoonya login, which may end the very session its exits go through. Said, never silent.
+ */
+function shoonyaSiteByHand(today: string): Report | null {
+  if (!onShoonyaSite({ day: today })) return null;
+  try {
+    const row = readAutomation().rows['algotest.finvasia'];
+    if (!row.upload || row.list === 'none') return null;
+  } catch {
+    // unreadable settings: say it anyway
+  }
+  return {
+    platform: SHOONYA_SITE.name,
+    ok: false,
+    lines: ['❌ the stop button does not reach it: square off by hand on shoonya.algotest.in/live'],
+  };
+}
+
 /** Every platform's report, even when a path threw past its own catch. */
 export async function settle(
   paths: Array<{ platform: string; run: () => Promise<Report> }>,
@@ -671,6 +691,8 @@ async function applyStop(
       run: () => algotest(local, log, values.headed, prior.get('AlgoTest')),
     },
   ]);
+  const byHand = shoonyaSiteByHand(local.today);
+  if (byHand) reports.push(byHand);
   const logPath = dataRoot
     ? stopLogPath(dataRoot, local.today)
     : '(no stop log: TRADING_DATA_ROOT not set; see the runner log in the scheduler log folder)';

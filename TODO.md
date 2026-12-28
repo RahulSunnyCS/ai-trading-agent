@@ -1000,3 +1000,14 @@ Friday before, and sent on the order day's morning by 10:00, or what went wrong.
 | 3.51.4 | Repair 7-11 and 21-24 Dec prices in the live database, re-plan the week of 25 Dec, restart the scheduler and the Momentum API | claude | Done 2026-12-25: 746-748 stocks a day (eight names Angel One does not list stay missing), orders for 25 Dec made again, 1 Jan planned; backup in `TRADING_DATA_ROOT/backups-manual/2026-12-25-before-price-repair/` |
 | 3.51.5 | The Fyers fallback covers every traded company, not only the Total Market list | claude | Code 2026-12-26: 113 of the 750 most-traded stocks and about 400 of lot 2's had no prices from 28 Sep. Prices since then downloaded to `TRADING_DATA_ROOT/raw/fyers/stocks-daily-backfill-2026-12-26/` and tried on a copy; writing them to the live database waits for the owner's yes |
 | 3.51.6 | Splits while NSE's files are blocked | - | Open. No split or bonus has been recorded since 24 Sep 2026 (same NSE step), so a split reads as a crash: TECHM 30 Nov, CHOICEIN 14 Dec, CONCORDBIO 2 Nov, JSWDULUX 19 Oct, CCAVENUE 12 Oct (consolidation) |
+
+### 3.52 Shoonya trades through its own AlgoTest site
+
+Owner (2026-12-28): from that evening on, Shoonya's strategies are created and deployed on `shoonya.algotest.in`;
+Angel One stays on `algotest.in`. How it works: `packages/broker-login/CLAUDE.md`, "Two AlgoTest sites".
+
+| # | Task | Owner | State |
+|---|---|---|---|
+| 3.52.1 | Login, upload, setup, activation, book stop, 15:35 check and live capture per site, from the session of 29 Dec | claude | Built 2026-12-28, tested on stand-in pages only |
+| 3.52.2 | First real sign-in after the close: the account opens, a plan is not asked for, strategies save, the broker sheet's name for Shoonya | claude→owner | Open |
+| 3.52.3 | Stop button and trade monitor on the Shoonya site (both switched off today; they say it is not covered) | - | Open |
