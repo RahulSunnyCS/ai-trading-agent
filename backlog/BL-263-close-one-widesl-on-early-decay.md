@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Priority** | P2 — the owner's idea (2026-12-28); research only, on the book real money trades |
-| **Status** | Planned — Phase 0 drafted, waiting for the owner's answers; nothing has been run |
+| **Status** | In progress — Phase 0 registered 2026-12-29, before any run |
 | **Type** | research |
 | **Area** | options |
 | **Created** | 2026-12-28 |
@@ -57,7 +57,7 @@ than one Widesl a day; replacing the closed Widesl with another trade.
 
 ## Plan
 
-### Phase 0 — Pre-register (DRAFT: binding only once the owner's answers are in and it is committed as registered)
+### Phase 0 — Pre-register (registered 2026-12-29 with the owner's answers, before any run; frozen)
 
 - **Hypothesis:** on days when a set share of the expected ATM straddle decay has happened before 12:00,
   closing one Widesl then raises the book's net P&L, or cuts its drawdown at little cost, compared with
@@ -77,16 +77,19 @@ than one Widesl a day; replacing the closed Widesl with another trade.
 - **Profit condition:** an eligible Widesl has open plus booked P&L, per lot, at or above the gate. If none
   has, checking continues until 11:55.
 - **Which one:** the largest leg stop %, then the higher P&L at that minute, then the name.
-- **After the close:** that Widesl is finished for the day (no re-entry); the other picks run as planned,
-  later entries included.
-- **Arms, K = 8:** threshold {60%, 75%} × profit gate {none, ₹500, ₹1,000, ₹2,000}.
+- **After the close:** that Widesl is finished for the day (no re-entry), and any Widesl pick, on either index,
+  that has not entered by the fill minute is skipped. Widesl picks already in the market, Dir and Buy run as
+  planned, their own re-entries included.
+- **Arms, K = 6:** threshold {60%, 75%} × profit gate {none, ₹500, ₹2,000}.
 - **Fills and costs:** decided on the check minute's close, filled at the **next** minute's close with 0.5%
   slippage on each leg bought back. Every other fill carries 0.5% slippage and brokerage per order, as in the
   unchanged book. Both books run under T1's ₹9,000 book stop (Core ₹8,000).
 - **Placebos, under the same profit gate:**
   - **P1, other days (decides):** a Widesl chosen the same way, closed at the same minute, on days with the
-    same index and DTE group where the trigger had **not** fired by that minute. Does the decay matter, or
-    only the clock?
+    same index and DTE group (0, 1, 2 or more) where the trigger had **not** fired by that minute, in the same
+    half, with usable expected decay. Later Widesl are skipped there too. Each fired day is compared with the
+    mean change of its matched days; with fewer than 5 matches the DTE group is dropped, and with fewer than 5
+    still, the fired day is left out of this comparison and counted. Does the decay matter, or only the clock?
   - **P2, random time:** on the days the rule fired, the same Widesl closed at a random check from its entry
     to 11:55, 1,000 draws. Descriptive: it is conditioned on a day that fired.
 - **Look-ahead check:** the start and the two past closes are known before the first check; each check reads
@@ -105,7 +108,7 @@ than one Widesl a day; replacing the closed Widesl with another trade.
   - **Protection:** the mean change is at least −₹75 a book-day (₹25 a lot), the deepest drawdown is at least
     15% shallower, and the mean of the worst 5% of days is no worse.
   - Fewer than 20 fired days on test is **inconclusive**, whatever the figures.
-- **Also reported, never deciding:** all 8 arms, days fired, change per fired day, share of losing days, and
+- **Also reported, never deciding:** all 6 arms, days fired, change per fired day, share of losing days, and
   every figure by DTE and by index with its count. A DTE cell under 20 fired days is labelled too small to read.
 - **Checks before any result is read:** the unchanged paths equal the stored results to the rupee at 0%
   slippage; a hand-worked trigger day matches the script.
@@ -114,14 +117,14 @@ than one Widesl a day; replacing the closed Widesl with another trade.
     read at 1%.
   - *A profit gate selects winners.* A gated close always books a profit, so the figure that counts is the
     change against holding, never the profit booked.
-  - *Eight arms.* One goes forward, and the best of eight on learning is flattered; the test half corrects it.
+  - *Six arms.* One goes forward, and the best of six on learning is flattered; the test half corrects it.
   - *Correlated days.* Two picks on one index share a trigger; inference is by day, not by position.
 - **Will not run:** other thresholds, weights, gates, cut-off times or check intervals; closing two; a subset
   of DTEs picked after seeing the split; a re-fit on the test half. Each needs `override: <reason>` in the Log.
 
 ### Phase 1 — Learning half
 - **Tasks:** `packages/option-backtesting/research/bl263/`: trigger series, replay, placebos, the checks above.
-- **Deliverables:** the learning table for 8 arms and the one arm that goes forward, or a kill.
+- **Deliverables:** the learning table for 6 arms and the one arm that goes forward, or a kill.
 - **Done when:** the checks pass and the learning result is in this file.
 
 ### Phase 2 — Test half and verdict
@@ -148,20 +151,23 @@ Core: 154 of 184 and 203 of 290.
 
 ## Open questions
 
-Put to the owner on 2026-12-28; answers go in the Log. The draft above uses the recommended answer to each.
+Put to the owner on 2026-12-28, all answered (2026-12-29).
 
-1. Thresholds: 60%, 75% or both. *Recommended: both.*
-2. Starting price: 09:15, 09:17 or the entry minute. *Recommended: 09:17.*
-3. ATM strike: rolls with spot or fixed from the start. *Recommended: rolls.*
-4. The "close": 15:28 or 15:29. *Recommended: 15:28, when the strategies exit.*
-5. Expected decay zero, negative or tiny, or a holiday week. *Recommended: do nothing that day; match on DTE, not weekday.*
-6. DTE: all or only 1. *Recommended: all, reported by DTE.*
-7. Index: NIFTY only or SENSEX too. *Recommended: both, each on its own straddle.*
-8. Book: T1, Core or both. *Recommended: T1 decides, Core reported.*
-9. After the close: re-entry and later entries. *Recommended: no re-entry of that one; later picks enter as planned.*
-10. Profit condition: whose profit, and which levels. *Recommended: that Widesl's own, per lot; none, ₹500, ₹1,000, ₹2,000.*
+1. Thresholds: 60%, 75% or both. **Both.**
+2. Starting price: 09:15, 09:17 or the entry minute. **09:17.**
+3. ATM strike: rolls with spot or fixed from the start. **Rolls.**
+4. The "close": 15:28 or 15:29. **15:28.**
+5. Expected decay zero, negative or tiny, or a holiday week. **Do nothing that day; match on DTE, within 21 days, 5% floor.**
+6. DTE: all or only 1. **All, reported by DTE.**
+7. Index: NIFTY only or SENSEX too. **Both, each on its own straddle.**
+8. Book: T1, Core or both. **T1 decides, Core reported.**
+9. After the close: re-entry and later entries. **No re-entry, and no new Widesl after it** (the recommendation was to let later picks enter).
+10. Profit condition: whose profit, and which levels. **That Widesl's own, per lot; none, ₹500, ₹2,000** (₹1,000 was offered and left out).
 
 ## Log
 
 - 2026-12-28 — created from the owner's idea, with the profit condition added the same day. Phase 0 drafted;
   no comparison run and no result read. Only counts of eligible picks per DTE were taken for the design.
+- 2026-12-29 — the owner answered all ten questions (above); two differ from the draft: a Widesl not yet entered
+  is skipped after the close, and the ₹1,000 gate is dropped (K = 6, not 8). P1's matching rule written out.
+  Phase 0 frozen and committed before any script or run. No `TODO.md` row: the item opens and closes on one branch.
