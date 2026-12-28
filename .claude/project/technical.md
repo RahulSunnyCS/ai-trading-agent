@@ -88,7 +88,7 @@ uv run obt realised summary|days|months|trips [--extremes]|day D|margin [--days 
 
 # Scheduler service (BL-012) — apps/scheduler; see its CLAUDE.md
 bun run --filter @ata/scheduler jobs status    # every job: schedule, last run, next run
-bun run --filter @ata/scheduler jobs run <id>  # run one job now; a chain (BL-234: `close-out`, `morning-topup`) also takes --resume (today's earlier run: steps that passed are not run again; a step cut off while running is never repeated unasked) | --from <step-id> | --fresh
+bun run --filter @ata/scheduler jobs run <id>  # run one job now; a chain (BL-234: `close-out`, `morning-topup`) also takes --resume (today's earlier run: steps that passed are not run again; a step cut off while running is never repeated unasked, unless it is marked `repeatAfterCut`: a data pull, scoring, an export) | --from <step-id> | --fresh
 bun run --filter @ata/scheduler jobs settings [show | set <file.json>]  # BL-140: the automation settings (versioned in scheduler.db; a set also syncs the workflow's GitHub variables)
 (cd packages/broker-login && node_modules/.bin/tsx src/trade-monitor.ts [--parts margin,deploy,loss] [--now] [--print])  # BL-143, read-only: the scheduler's `trade-monitor` (09:04); `--now --print` = one look by hand after 09:25, nothing sent and no once-only flag set, but its logins count toward the day's caps; it refuses to log in 09:10-09:25
 

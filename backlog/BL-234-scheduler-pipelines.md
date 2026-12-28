@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Priority** | P2 — fewer things to watch and no more jobs started on a guess of how long the one before takes; the morning chain touches real money, so it is last and careful |
-| **Status** | In progress — Phases 1, 2 and 3 built, not merged; Phase 2b and Phase 4 next |
+| **Status** | In progress — Phases 1, 2 and 3 live since 2026-12-16; Phase 3b (evening gaps, deadlines) built, not merged; Phase 2b and Phase 4 next |
 | **Type** | improvement |
 | **Area** | scheduler / infra |
 | **Created** | 2026-11-18 |
@@ -215,6 +215,31 @@ per-step failure policy. The rest moved to Phase 2 (below).
 - **A merged check job hides a quiet failure**, because the alert is per step only if Phase 2 is done
   first.
 
+### Phase 3b — Close the evening's gaps, and deadlines (built 2026-12-17)
+
+From the analysis of the run history (7 Oct to 17 Dec 2026) the owner asked for:
+
+- **A restart no longer ends the evening.** `repeatAfterCut` marks the steps that are safe to do twice
+  (the data steps, the two exports, the margin reading); a resume runs them again. An upload, a setup
+  or the result message that was cut off still refuses, as before. On 16 Dec `collect` was cut off and
+  the evening needed a run by hand.
+- **A busy catalog no longer ends it.** The data steps wait 5 hours (`groupWaitMinutes`) for another
+  process, not the chain's 20 minutes.
+- **The backup keeps out of its way.** `catchUpBetween`: a caught-up backup starts 09:30 to 10:30 on a
+  trading day, 09:30 to 18:00 on others. On 7 Dec one held the evening up for two hours.
+- **`contract-notes-capital` moved from `close-out` to right after `collect`**: 8 failures came from
+  reading beside the collection. It keeps the catalog meanwhile (`keepsGroups`), runs even when the
+  collection failed (`evenIfEnded`), and holds the uploads up by at most 14 minutes.
+- **A chain's clock limits are of its own day**, so one still going after midnight does not wait for
+  16:00 again.
+- **Deadlines** (`Job.deadlines`, `src/deadlines.ts`): checked every tick, one `scheduler.deadline`
+  message each: uploads 17:30, margin 18:00, whole evening 21:00. Starting values. They only report.
+  Other jobs get theirs with their own chains; the logins and activations were left alone on purpose.
+- **Accepted:** the margin reading can now fall beside `live-capture-retry` (Quantiply logins, 15:55 to
+  about 16:30), as the collection's own Angel One login already could.
+- **Not covered:** the scheduler cannot report a deadline while it or the Mac is down; the watchdog is
+  not installed.
+
 ## Open questions
 
 Answered by the owner on 2026-11-18 (the start of the item):
@@ -258,3 +283,5 @@ Found when reading the code on 2026-11-18, to settle in the phase that meets eac
   and `only` runs for Apply now. Nothing committed; scheduler not restarted.
 - 2026-11-19 — Fixed the four main findings of the PR #459 review (resume across refused and Apply now runs,
   group release while a step that does not use it runs, AlgoTest in the `quantiply` group, Apply now 409 for held steps).
+- 2026-12-17 — Phase 3b built on branch `bl-234-evening-deadlines` (worktree `~/Projects/ata-evening-deadlines`).
+  Scheduler tests, typecheck and Biome pass. Not merged; scheduler not restarted.

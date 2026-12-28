@@ -1,7 +1,7 @@
 /**
  * The Trade book's reads (BL-168), one hook per `/api/backtest/legwise/contract-notes/*` route, all
  * on usePolledResource (cached per URL, so switching views and back is instant). Nothing polls:
- * the store changes at night, at 15:50 and when inputs are saved, and the page refetches after a
+ * the store changes at night, in the evening run and when inputs are saved, and the page refetches after a
  * save.
  */
 
