@@ -24,7 +24,7 @@
  * Kept free of React/Next so it can be unit-tested; hooks live in useAppRoute.
  */
 
-import { NAV_GROUPS, type Tab, activeNavChild, navItem } from '../components/shell/nav';
+import { NAV_TABS, type Tab, activeNavChild, navItem } from '../components/shell/nav';
 
 /** Rendered while "/" (or an unknown path) is being redirected to the landing tab. */
 export const DEFAULT_TAB: Tab = 'overview';
@@ -42,9 +42,7 @@ export function tabSegment(tab: Tab): string {
 }
 
 /** First path segment -> tab. */
-const TAB_BY_SEGMENT = new Map<string, Tab>(
-  NAV_GROUPS.flatMap((group) => group.items.map((item) => [tabSegment(item.id), item.id])),
-);
+const TAB_BY_SEGMENT = new Map<string, Tab>(NAV_TABS.map((item) => [tabSegment(item.id), item.id]));
 
 /**
  * In display order, workspace by workspace (BL-102): Today, then Explore data, then Build and

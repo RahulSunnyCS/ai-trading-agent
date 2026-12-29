@@ -489,7 +489,7 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
   {
     chapter: 'operations',
     slug: 'live',
-    title: 'Live',
+    title: 'Replay',
     summary:
       'Spot, India VIX and two straddles for NIFTY or SENSEX, minute by minute; a replay until live capture exists.',
     kind: 'Screen',

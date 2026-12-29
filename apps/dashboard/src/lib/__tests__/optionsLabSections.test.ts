@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAV_GROUPS } from '../../components/shell/nav';
+import { navItem } from '../../components/shell/nav';
 import { SECTION_META } from '../optionsLabSections';
 import { OPTIONS_LAB_SECTIONS } from '../routes';
 
-const children = () =>
-  NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === 'optionslab')?.children ??
-  [];
+const children = () => navItem('optionslab')?.children ?? [];
 
 describe('Options Lab section metadata', () => {
   it('has a question and an explanation for every section', () => {

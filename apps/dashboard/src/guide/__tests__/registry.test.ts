@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAV_GROUPS, navItem } from '../../components/shell/nav';
+import { navItem } from '../../components/shell/nav';
 import { parsePath } from '../../lib/routes';
 import { GLOSSARY, glossaryEntry } from '../glossary';
 import {
@@ -43,7 +43,7 @@ describe('guide registry', () => {
   it('points every documented screen at a real route', () => {
     for (const page of GUIDE_PAGES) {
       if (!page.screen) continue;
-      const item = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === page.screen?.tab);
+      const item = navItem(page.screen.tab);
       expect(item, page.slug).toBeDefined();
       const first = page.screen.rest?.[0];
       if (first && item?.children) {
