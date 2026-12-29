@@ -122,6 +122,7 @@ Sorted by priority (P0 first), then ID.
 
 | ID | Title | Outcome | Closed |
 |---|---|---|---|
+| [BL-263](BL-263-close-one-widesl-on-early-decay.md) | Close one Widesl early once 60 / 75% of the day's expected ATM straddle decay has happened before 12:00, with a profit condition (none / ₹500 / ₹2,000) | Done, killed: the variant chosen on learning (75%, no condition) is +₹4 a day [−45, +58] on T1's test half, 32 fired days, drawdown 5% deeper | 2026-12-29 |
 | [BL-248](BL-248-itm2-widesl-in-t1-pool.md) | ITM2 Widesl added to the T1 ranking pool | Done: **no gain**, −₹121 a day [−216, −31] after 0.5% slippage and brokerage, in-sample (455 sessions); not added | 2026-12-01 |
 | [BL-245](BL-245-same-kind-start-gap.md) | A minimum start-time gap (15 / 30 minutes) between Adaptive picks of the same kind | Done, killed: on Tuned Adaptive the gap earns less (−₹175 [−333, −8] and −₹174 [−304, −46] a lot-day on changed days) and the worst drawdown is 15 % / 25 % deeper; Core's drawdown is shallower but it earns 18–22 % less; no better than swapping the same picks at random | 2026-11-26 |
 | [BL-246](BL-246-momentum-trade-day-recheck.md) | Momentum: re-check last Friday's buys and sells on Thursday's data before trading them | Done: killed — median window CAGR −0.1 pts against the headline as it is (46% of windows better), drawdown 0.7 pts shallower; as followed −1.7 pts | 2026-11-27 |

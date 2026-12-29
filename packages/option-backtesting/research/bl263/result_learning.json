@@ -1,0 +1,1169 @@
+{
+ "half": "learning",
+ "t1": [
+  {
+   "arm": "60% / no gate",
+   "days": 184,
+   "fired": 65,
+   "base_mean": 791.0,
+   "change_a_day": [
+    -79.4,
+    -233.7,
+    82.4
+   ],
+   "change_a_fired_day": -224.9,
+   "fired_better": 24,
+   "drawdown": [
+    -34469,
+    -42242
+   ],
+   "losing_days": [
+    84,
+    81
+   ],
+   "worst5": [
+    -9794,
+    -9794
+   ],
+   "placebo_mean": -361.9,
+   "beats_placebo_by": [
+    137.0,
+    -289.8,
+    630.1
+   ],
+   "unmatched": 0,
+   "random_time_mean": -419.0,
+   "beats_random_draws": 0.939,
+   "median_minute": 80,
+   "booked_at_close": 745.2,
+   "later_widesl_skipped": 16,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 14,
+     "mean": -1176.5,
+     "better": 2
+    },
+    "NIFTY 1": {
+     "fired": 14,
+     "mean": 138.0,
+     "better": 7
+    },
+    "NIFTY 2": {
+     "fired": 4,
+     "mean": -48.9,
+     "better": 3
+    },
+    "NIFTY 4": {
+     "fired": 8,
+     "mean": 820.7,
+     "better": 5
+    },
+    "SENSEX 0": {
+     "fired": 12,
+     "mean": -1221.8,
+     "better": 1
+    },
+    "SENSEX 1": {
+     "fired": 9,
+     "mean": 1255.2,
+     "better": 5
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -1257.8,
+     "better": 0
+    },
+    "SENSEX 3": {
+     "fired": 1,
+     "mean": 413.2,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1119.0,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 40,
+     "mean": -204.2,
+     "better": 17
+    },
+    "SENSEX": {
+     "fired": 25,
+     "mean": -257.9,
+     "better": 7
+    }
+   },
+   "change_a_day_at_1pct": [
+    -66.9,
+    -222.7,
+    92.9
+   ]
+  },
+  {
+   "arm": "60% / Rs 500",
+   "days": 184,
+   "fired": 48,
+   "base_mean": 791.0,
+   "change_a_day": [
+    -89.9,
+    -231.8,
+    59.9
+   ],
+   "change_a_fired_day": -344.6,
+   "fired_better": 16,
+   "drawdown": [
+    -34469,
+    -38338
+   ],
+   "losing_days": [
+    84,
+    82
+   ],
+   "worst5": [
+    -9794,
+    -9794
+   ],
+   "placebo_mean": -1078.9,
+   "beats_placebo_by": [
+    734.3,
+    213.4,
+    1324.2
+   ],
+   "unmatched": 0,
+   "random_time_mean": -375.7,
+   "beats_random_draws": 0.542,
+   "median_minute": 85,
+   "booked_at_close": 1398.4,
+   "later_widesl_skipped": 6,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 13,
+     "mean": -888.5,
+     "better": 3
+    },
+    "NIFTY 1": {
+     "fired": 7,
+     "mean": 83.8,
+     "better": 3
+    },
+    "NIFTY 2": {
+     "fired": 2,
+     "mean": 310.4,
+     "better": 2
+    },
+    "NIFTY 4": {
+     "fired": 5,
+     "mean": 11.2,
+     "better": 2
+    },
+    "SENSEX 0": {
+     "fired": 10,
+     "mean": -810.6,
+     "better": 2
+    },
+    "SENSEX 1": {
+     "fired": 7,
+     "mean": 664.7,
+     "better": 3
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -1257.8,
+     "better": 0
+    },
+    "SENSEX 3": {
+     "fired": 1,
+     "mean": 693.7,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1119.0,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 27,
+     "mean": -381.0,
+     "better": 10
+    },
+    "SENSEX": {
+     "fired": 21,
+     "mean": -297.9,
+     "better": 6
+    }
+   },
+   "change_a_day_at_1pct": [
+    -64.3,
+    -209.1,
+    84.9
+   ]
+  },
+  {
+   "arm": "60% / Rs 2000",
+   "days": 184,
+   "fired": 21,
+   "base_mean": 791.0,
+   "change_a_day": [
+    -81.0,
+    -190.2,
+    40.0
+   ],
+   "change_a_fired_day": -709.8,
+   "fired_better": 4,
+   "drawdown": [
+    -34469,
+    -33334
+   ],
+   "losing_days": [
+    84,
+    83
+   ],
+   "worst5": [
+    -9794,
+    -9794
+   ],
+   "placebo_mean": -1303.3,
+   "beats_placebo_by": [
+    151.8,
+    -317.9,
+    615.3
+   ],
+   "unmatched": 12,
+   "random_time_mean": -566.8,
+   "beats_random_draws": 0.181,
+   "median_minute": 95,
+   "booked_at_close": 2619.7,
+   "later_widesl_skipped": 1,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 5,
+     "mean": -2318.1,
+     "better": 0
+    },
+    "NIFTY 1": {
+     "fired": 2,
+     "mean": -832.0,
+     "better": 0
+    },
+    "NIFTY 4": {
+     "fired": 1,
+     "mean": -3159.9,
+     "better": 0
+    },
+    "SENSEX 0": {
+     "fired": 9,
+     "mean": -596.7,
+     "better": 2
+    },
+    "SENSEX 1": {
+     "fired": 2,
+     "mean": 4314.4,
+     "better": 2
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -617.3,
+     "better": 0
+    },
+    "SENSEX 4": {
+     "fired": 1,
+     "mean": -1131.1,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 8,
+     "mean": -2051.8,
+     "better": 0
+    },
+    "SENSEX": {
+     "fired": 13,
+     "mean": 116.1,
+     "better": 4
+    }
+   },
+   "change_a_day_at_1pct": [
+    -79.0,
+    -190.8,
+    45.4
+   ]
+  },
+  {
+   "arm": "75% / no gate",
+   "days": 184,
+   "fired": 48,
+   "base_mean": 791.0,
+   "change_a_day": [
+    39.5,
+    -91.5,
+    178.3
+   ],
+   "change_a_fired_day": 151.6,
+   "fired_better": 20,
+   "drawdown": [
+    -34469,
+    -40092
+   ],
+   "losing_days": [
+    84,
+    78
+   ],
+   "worst5": [
+    -9794,
+    -9794
+   ],
+   "placebo_mean": -288.8,
+   "beats_placebo_by": [
+    440.4,
+    -93.3,
+    988.6
+   ],
+   "unmatched": 0,
+   "random_time_mean": -155.5,
+   "beats_random_draws": 0.988,
+   "median_minute": 90,
+   "booked_at_close": 702.6,
+   "later_widesl_skipped": 10,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 9,
+     "mean": -457.0,
+     "better": 2
+    },
+    "NIFTY 1": {
+     "fired": 12,
+     "mean": 545.3,
+     "better": 6
+    },
+    "NIFTY 2": {
+     "fired": 3,
+     "mean": -63.1,
+     "better": 2
+    },
+    "NIFTY 4": {
+     "fired": 7,
+     "mean": 225.6,
+     "better": 4
+    },
+    "SENSEX 0": {
+     "fired": 5,
+     "mean": -1416.1,
+     "better": 0
+    },
+    "SENSEX 1": {
+     "fired": 8,
+     "mean": 1678.0,
+     "better": 5
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -1124.1,
+     "better": 0
+    },
+    "SENSEX 3": {
+     "fired": 1,
+     "mean": 413.2,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1088.9,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 31,
+     "mean": 123.3,
+     "better": 14
+    },
+    "SENSEX": {
+     "fired": 17,
+     "mean": 203.2,
+     "better": 6
+    }
+   },
+   "change_a_day_at_1pct": [
+    46.0,
+    -86.6,
+    186.9
+   ]
+  },
+  {
+   "arm": "75% / Rs 500",
+   "days": 184,
+   "fired": 33,
+   "base_mean": 791.0,
+   "change_a_day": [
+    7.1,
+    -101.0,
+    126.9
+   ],
+   "change_a_fired_day": 39.5,
+   "fired_better": 12,
+   "drawdown": [
+    -34469,
+    -39286
+   ],
+   "losing_days": [
+    84,
+    82
+   ],
+   "worst5": [
+    -9794,
+    -9794
+   ],
+   "placebo_mean": -998.0,
+   "beats_placebo_by": [
+    1037.5,
+    366.6,
+    1681.8
+   ],
+   "unmatched": 0,
+   "random_time_mean": -62.9,
+   "beats_random_draws": 0.658,
+   "median_minute": 85,
+   "booked_at_close": 1313.1,
+   "later_widesl_skipped": 4,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 8,
+     "mean": -622.7,
+     "better": 2
+    },
+    "NIFTY 1": {
+     "fired": 6,
+     "mean": 350.1,
+     "better": 3
+    },
+    "NIFTY 2": {
+     "fired": 1,
+     "mean": 627.4,
+     "better": 1
+    },
+    "NIFTY 4": {
+     "fired": 5,
+     "mean": 147.8,
+     "better": 2
+    },
+    "SENSEX 0": {
+     "fired": 3,
+     "mean": -685.4,
+     "better": 0
+    },
+    "SENSEX 1": {
+     "fired": 6,
+     "mean": 1247.3,
+     "better": 3
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -1124.1,
+     "better": 0
+    },
+    "SENSEX 3": {
+     "fired": 1,
+     "mean": 693.7,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1088.9,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 20,
+     "mean": -75.7,
+     "better": 8
+    },
+    "SENSEX": {
+     "fired": 13,
+     "mean": 216.9,
+     "better": 4
+    }
+   },
+   "change_a_day_at_1pct": [
+    22.8,
+    -85.8,
+    142.6
+   ]
+  },
+  {
+   "arm": "75% / Rs 2000",
+   "days": 184,
+   "fired": 12,
+   "base_mean": 791.0,
+   "change_a_day": [
+    -25.5,
+    -117.3,
+    75.2
+   ],
+   "change_a_fired_day": -391.4,
+   "fired_better": 2,
+   "drawdown": [
+    -34469,
+    -35086
+   ],
+   "losing_days": [
+    84,
+    83
+   ],
+   "worst5": [
+    -9794,
+    -9794
+   ],
+   "placebo_mean": -1124.7,
+   "beats_placebo_by": [
+    249.1,
+    -149.5,
+    630.4
+   ],
+   "unmatched": 3,
+   "random_time_mean": -371.3,
+   "beats_random_draws": 0.268,
+   "median_minute": 112,
+   "booked_at_close": 2713.5,
+   "later_widesl_skipped": 1,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 3,
+     "mean": -2177.6,
+     "better": 0
+    },
+    "NIFTY 1": {
+     "fired": 1,
+     "mean": -483.6,
+     "better": 0
+    },
+    "NIFTY 4": {
+     "fired": 1,
+     "mean": -3159.9,
+     "better": 0
+    },
+    "SENSEX 0": {
+     "fired": 3,
+     "mean": -685.4,
+     "better": 0
+    },
+    "SENSEX 1": {
+     "fired": 2,
+     "mean": 4642.1,
+     "better": 2
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -617.3,
+     "better": 0
+    },
+    "SENSEX 4": {
+     "fired": 1,
+     "mean": -1131.1,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 5,
+     "mean": -2035.3,
+     "better": 0
+    },
+    "SENSEX": {
+     "fired": 7,
+     "mean": 782.8,
+     "better": 2
+    }
+   },
+   "change_a_day_at_1pct": [
+    -24.0,
+    -117.2,
+    78.8
+   ]
+  }
+ ],
+ "no_action": {
+  "NIFTY": {
+   "expected decay under 5%": 47,
+   "no two same-DTE sessions in 21 days": 4,
+   "ok": 132,
+   "straddle not priced": 1
+  },
+  "SENSEX": {
+   "expected decay under 5%": 54,
+   "no two same-DTE sessions in 21 days": 4,
+   "ok": 123,
+   "straddle not priced": 3
+  }
+ },
+ "core": [
+  {
+   "arm": "60% / no gate",
+   "days": 184,
+   "fired": 60,
+   "base_mean": 278.2,
+   "change_a_day": [
+    -39.2,
+    -203.5,
+    133.3
+   ],
+   "change_a_fired_day": -120.2,
+   "fired_better": 19,
+   "drawdown": [
+    -47317,
+    -49738
+   ],
+   "losing_days": [
+    93,
+    91
+   ],
+   "worst5": [
+    -9088,
+    -9087
+   ],
+   "placebo_mean": -352.3,
+   "beats_placebo_by": [
+    232.1,
+    -260.1,
+    728.5
+   ],
+   "unmatched": 0,
+   "random_time_mean": -459.9,
+   "beats_random_draws": 0.996,
+   "median_minute": 80,
+   "booked_at_close": 981.9,
+   "later_widesl_skipped": 19,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 12,
+     "mean": -1111.7,
+     "better": 3
+    },
+    "NIFTY 1": {
+     "fired": 12,
+     "mean": -171.7,
+     "better": 5
+    },
+    "NIFTY 2": {
+     "fired": 2,
+     "mean": 946.3,
+     "better": 1
+    },
+    "NIFTY 3": {
+     "fired": 1,
+     "mean": 5531.0,
+     "better": 1
+    },
+    "NIFTY 4": {
+     "fired": 5,
+     "mean": 2942.2,
+     "better": 4
+    },
+    "SENSEX 0": {
+     "fired": 12,
+     "mean": -1120.0,
+     "better": 1
+    },
+    "SENSEX 1": {
+     "fired": 11,
+     "mean": 483.3,
+     "better": 4
+    },
+    "SENSEX 2": {
+     "fired": 3,
+     "mean": -1194.8,
+     "better": 0
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1119.0,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 32,
+     "mean": 210.4,
+     "better": 14
+    },
+    "SENSEX": {
+     "fired": 28,
+     "mean": -498.0,
+     "better": 5
+    }
+   },
+   "change_a_day_at_1pct": [
+    -31.2,
+    -197.0,
+    140.8
+   ]
+  },
+  {
+   "arm": "60% / Rs 500",
+   "days": 184,
+   "fired": 44,
+   "base_mean": 278.2,
+   "change_a_day": [
+    -43.9,
+    -199.8,
+    121.2
+   ],
+   "change_a_fired_day": -183.8,
+   "fired_better": 14,
+   "drawdown": [
+    -47317,
+    -49153
+   ],
+   "losing_days": [
+    93,
+    91
+   ],
+   "worst5": [
+    -9088,
+    -9087
+   ],
+   "placebo_mean": -1332.8,
+   "beats_placebo_by": [
+    1149.0,
+    401.5,
+    1845.7
+   ],
+   "unmatched": 0,
+   "random_time_mean": -265.1,
+   "beats_random_draws": 0.649,
+   "median_minute": 80,
+   "booked_at_close": 1551.0,
+   "later_widesl_skipped": 8,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 11,
+     "mean": -1143.8,
+     "better": 2
+    },
+    "NIFTY 1": {
+     "fired": 6,
+     "mean": -223.2,
+     "better": 2
+    },
+    "NIFTY 4": {
+     "fired": 4,
+     "mean": 3401.6,
+     "better": 3
+    },
+    "SENSEX 0": {
+     "fired": 9,
+     "mean": -1348.1,
+     "better": 1
+    },
+    "SENSEX 1": {
+     "fired": 10,
+     "mean": 776.8,
+     "better": 5
+    },
+    "SENSEX 2": {
+     "fired": 2,
+     "mean": -584.6,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1119.0,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 21,
+     "mean": -15.0,
+     "better": 7
+    },
+    "SENSEX": {
+     "fired": 23,
+     "mean": -337.9,
+     "better": 7
+    }
+   },
+   "change_a_day_at_1pct": [
+    -74.6,
+    -226.9,
+    83.2
+   ]
+  },
+  {
+   "arm": "60% / Rs 2000",
+   "days": 184,
+   "fired": 22,
+   "base_mean": 278.2,
+   "change_a_day": [
+    -108.2,
+    -228.6,
+    12.9
+   ],
+   "change_a_fired_day": -904.7,
+   "fired_better": 3,
+   "drawdown": [
+    -47317,
+    -52002
+   ],
+   "losing_days": [
+    93,
+    92
+   ],
+   "worst5": [
+    -9088,
+    -9088
+   ],
+   "placebo_mean": -2068.4,
+   "beats_placebo_by": [
+    1268.2,
+    863.2,
+    1670.4
+   ],
+   "unmatched": 14,
+   "random_time_mean": -691.6,
+   "beats_random_draws": 0.17,
+   "median_minute": 92,
+   "booked_at_close": 2728.6,
+   "later_widesl_skipped": 5,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 6,
+     "mean": -1701.4,
+     "better": 0
+    },
+    "NIFTY 1": {
+     "fired": 2,
+     "mean": -1102.6,
+     "better": 0
+    },
+    "NIFTY 4": {
+     "fired": 1,
+     "mean": -5487.0,
+     "better": 0
+    },
+    "SENSEX 0": {
+     "fired": 9,
+     "mean": -1307.0,
+     "better": 1
+    },
+    "SENSEX 1": {
+     "fired": 2,
+     "mean": 5754.6,
+     "better": 2
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -617.3,
+     "better": 0
+    },
+    "SENSEX 4": {
+     "fired": 1,
+     "mean": -1131.1,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 9,
+     "mean": -1988.9,
+     "better": 0
+    },
+    "SENSEX": {
+     "fired": 13,
+     "mean": -154.0,
+     "better": 3
+    }
+   },
+   "change_a_day_at_1pct": [
+    -99.0,
+    -219.4,
+    24.2
+   ]
+  },
+  {
+   "arm": "75% / no gate",
+   "days": 184,
+   "fired": 41,
+   "base_mean": 278.2,
+   "change_a_day": [
+    54.1,
+    -95.8,
+    205.9
+   ],
+   "change_a_fired_day": 243.0,
+   "fired_better": 15,
+   "drawdown": [
+    -47317,
+    -47317
+   ],
+   "losing_days": [
+    93,
+    91
+   ],
+   "worst5": [
+    -9088,
+    -9087
+   ],
+   "placebo_mean": -270.4,
+   "beats_placebo_by": [
+    513.4,
+    -169.8,
+    1200.9
+   ],
+   "unmatched": 0,
+   "random_time_mean": -291.1,
+   "beats_random_draws": 0.998,
+   "median_minute": 75,
+   "booked_at_close": 1129.8,
+   "later_widesl_skipped": 13,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 7,
+     "mean": -519.1,
+     "better": 2
+    },
+    "NIFTY 1": {
+     "fired": 9,
+     "mean": 260.9,
+     "better": 4
+    },
+    "NIFTY 2": {
+     "fired": 1,
+     "mean": -487.0,
+     "better": 0
+    },
+    "NIFTY 4": {
+     "fired": 5,
+     "mean": 2981.4,
+     "better": 4
+    },
+    "SENSEX 0": {
+     "fired": 5,
+     "mean": -992.2,
+     "better": 0
+    },
+    "SENSEX 1": {
+     "fired": 9,
+     "mean": 767.8,
+     "better": 4
+    },
+    "SENSEX 2": {
+     "fired": 3,
+     "mean": -981.3,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1088.9,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 22,
+     "mean": 597.0,
+     "better": 10
+    },
+    "SENSEX": {
+     "fired": 19,
+     "mean": -167.0,
+     "better": 5
+    }
+   },
+   "change_a_day_at_1pct": [
+    57.8,
+    -92.8,
+    211.4
+   ]
+  },
+  {
+   "arm": "75% / Rs 500",
+   "days": 184,
+   "fired": 31,
+   "base_mean": 278.2,
+   "change_a_day": [
+    50.9,
+    -91.1,
+    196.2
+   ],
+   "change_a_fired_day": 302.3,
+   "fired_better": 12,
+   "drawdown": [
+    -47317,
+    -47317
+   ],
+   "losing_days": [
+    93,
+    91
+   ],
+   "worst5": [
+    -9088,
+    -9087
+   ],
+   "placebo_mean": -1064.9,
+   "beats_placebo_by": [
+    1367.2,
+    328.1,
+    2444.3
+   ],
+   "unmatched": 0,
+   "random_time_mean": 96.1,
+   "beats_random_draws": 0.797,
+   "median_minute": 75,
+   "booked_at_close": 1583.5,
+   "later_widesl_skipped": 7,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 6,
+     "mean": -1022.9,
+     "better": 1
+    },
+    "NIFTY 1": {
+     "fired": 5,
+     "mean": 171.3,
+     "better": 2
+    },
+    "NIFTY 4": {
+     "fired": 4,
+     "mean": 3447.3,
+     "better": 3
+    },
+    "SENSEX 0": {
+     "fired": 4,
+     "mean": -1156.8,
+     "better": 0
+    },
+    "SENSEX 1": {
+     "fired": 8,
+     "mean": 1088.0,
+     "better": 5
+    },
+    "SENSEX 2": {
+     "fired": 2,
+     "mean": -517.8,
+     "better": 1
+    },
+    "SENSEX 4": {
+     "fired": 2,
+     "mean": -1088.9,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 15,
+     "mean": 567.2,
+     "better": 6
+    },
+    "SENSEX": {
+     "fired": 16,
+     "mean": 54.0,
+     "better": 6
+    }
+   },
+   "change_a_day_at_1pct": [
+    18.2,
+    -110.7,
+    151.2
+   ]
+  },
+  {
+   "arm": "75% / Rs 2000",
+   "days": 184,
+   "fired": 14,
+   "base_mean": 278.2,
+   "change_a_day": [
+    -39.1,
+    -146.9,
+    68.0
+   ],
+   "change_a_fired_day": -514.2,
+   "fired_better": 2,
+   "drawdown": [
+    -47317,
+    -47317
+   ],
+   "losing_days": [
+    93,
+    92
+   ],
+   "worst5": [
+    -9088,
+    -9088
+   ],
+   "placebo_mean": -1718.4,
+   "beats_placebo_by": [
+    986.0,
+    560.2,
+    1435.1
+   ],
+   "unmatched": 3,
+   "random_time_mean": -386.2,
+   "beats_random_draws": 0.195,
+   "median_minute": 117,
+   "booked_at_close": 2858.8,
+   "later_widesl_skipped": 4,
+   "by_dte": {
+    "NIFTY 0": {
+     "fired": 4,
+     "mean": -1802.8,
+     "better": 0
+    },
+    "NIFTY 1": {
+     "fired": 1,
+     "mean": -290.3,
+     "better": 0
+    },
+    "NIFTY 4": {
+     "fired": 1,
+     "mean": -5487.0,
+     "better": 0
+    },
+    "SENSEX 0": {
+     "fired": 4,
+     "mean": -1156.8,
+     "better": 0
+    },
+    "SENSEX 1": {
+     "fired": 2,
+     "mean": 6082.4,
+     "better": 2
+    },
+    "SENSEX 2": {
+     "fired": 1,
+     "mean": -617.3,
+     "better": 0
+    },
+    "SENSEX 4": {
+     "fired": 1,
+     "mean": -1131.1,
+     "better": 0
+    }
+   },
+   "by_index": {
+    "NIFTY": {
+     "fired": 6,
+     "mean": -2164.8,
+     "better": 0
+    },
+    "SENSEX": {
+     "fired": 8,
+     "mean": 723.6,
+     "better": 2
+    }
+   },
+   "change_a_day_at_1pct": [
+    -35.5,
+    -144.3,
+    74.3
+   ]
+  }
+ ],
+ "goes_to_test": "75% / no gate"
+}
