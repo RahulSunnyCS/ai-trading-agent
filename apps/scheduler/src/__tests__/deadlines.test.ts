@@ -199,6 +199,7 @@ describe('the evening after a restart (2026-12-16: it refused, and needed a run 
       (s) => s.id,
     );
     expect(marked).toEqual([
+      'angel-check',
       'collect',
       'contract-notes-capital',
       'rotation-update',

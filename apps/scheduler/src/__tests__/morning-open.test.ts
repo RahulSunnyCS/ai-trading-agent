@@ -282,6 +282,55 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
     expect(again.error).toContain('algotest-login was running');
     expect(marks()).toEqual([]); // nothing ran, not even the steps that had passed
   });
+
+  /** an earlier run of the 08:00 slot, cut off during the idle wait for 08:16 */
+  const cutOff = (steps: Record<string, number | 'running'>) => {
+    const slot = istAt(DAY, '08:00');
+    const run = ctx.history.start('morning-open', 'schedule', slot, '', slot);
+    for (const [id, code] of Object.entries(steps)) {
+      const row = ctx.history.startStep(run, id, slot);
+      if (code !== 'running')
+        ctx.history.finishStep(row, code === 0 ? 'ok' : 'failed', code, 1, slot, 'PIN refused');
+    }
+    ctx.history.finish(run, -2, 1, istAt(DAY, '08:10'), 'interrupted');
+    return slot;
+  };
+
+  it('a restart never repeats a login or a switch-on that FAILED, and still runs the rest', async () => {
+    const slot = cutOff({ 'angel-check': 0, 'quantiply-login': 1, 'quantiply-deploy': 3 });
+    const again = await runJob(fake(), ctx, 'schedule', slot);
+    expect(marks()).toEqual(ids.slice(ids.indexOf('algotest-login')));
+    expect(statuses(again)['quantiply-login']).toBe('failed');
+    expect(again.error).toContain('PIN refused');
+    // nor does a second resume, which reads the row the first one wrote
+    const third = await runJob(fake(), ctx, 'schedule', slot);
+    expect(marks().filter((m) => m === 'quantiply-login' || m === 'quantiply-deploy')).toEqual([]);
+    expect(statuses(third)['quantiply-deploy']).toBe('failed');
+  });
+
+  it('--from runs the failed step the owner names, and no other failed one', async () => {
+    cutOff({ 'angel-check': 0, 'quantiply-login': 1, 'quantiply-deploy': 3 });
+    await runJob(fake(), ctx, 'manual', null, { from: 'quantiply-login' });
+    expect(marks()).toContain('quantiply-login');
+    expect(marks()).not.toContain('quantiply-deploy');
+  });
+
+  it('a restart during the Angel One check costs only the check, not the morning', async () => {
+    const slot = cutOff({ 'angel-check': 'running' });
+    const again = await runJob(fake(), ctx, 'schedule', slot);
+    expect(again.ok).toBe(true);
+    expect(marks()).toEqual(ids);
+  });
+
+  it('marks every login, switch-on and activation as never repeated', () => {
+    expect((real.chain ?? []).filter((s) => s.neverRepeat).map((s) => s.id)).toEqual([
+      'quantiply-login',
+      'quantiply-deploy',
+      'algotest-login',
+      'quantiply-deploy-shoonya',
+      'algotest-activate',
+    ]);
+  });
 });
 
 describe('what the chain hands the login script (BL-234 Phase 4 review)', () => {

@@ -150,6 +150,21 @@ export async function runChain(
       log(`· ${step.id}: passed in run ${before.carried_from ?? before.run_id}, not run again`);
       continue;
     }
+    // it ran and failed in the run this one resumes, and running it again can harm (a refused PIN sent
+    // again, an algo switched on twice): it stays failed until the owner names it with `--from`
+    const failedIn =
+      before?.status === 'failed' && (before.attempts > 0 || before.carried_from !== null)
+        ? (before.carried_from ?? before.run_id)
+        : null;
+    if (step.neverRepeat && i !== fromIndex && failedIn !== null) {
+      const reason = `failed in run ${failedIn}, not run again: check by hand, then --from ${step.id} runs it (${before?.error ?? 'no detail'})`;
+      history.recordStep(runId, step.id, 'failed', now(), before?.error ?? null, failedIn);
+      state.set(step.id, 'failed');
+      note(step, 'failed', before?.exit_code ?? 1, 0, reason);
+      log(`· ${step.id}: ${reason}`);
+      if ((step.onFail ?? 'stop') === 'stop') endedBy = step.id;
+      continue;
+    }
     if (endedBy && !step.evenIfEnded) {
       const reason = `not run: ${endedBy} failed and ends the chain`;
       history.recordStep(runId, step.id, 'skipped', now(), reason);

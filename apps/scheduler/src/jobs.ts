@@ -117,6 +117,12 @@ export interface ChainStep {
    * when it was cut off mid-run. Never on a step that uploads, enables, deploys or sends a message.
    */
   repeatAfterCut?: boolean;
+  /**
+   * Once this step has run and FAILED, a resume (the loop's own after a restart, or `--resume`) never
+   * runs it again: only `--from <this step>` does. For a login (a refused PIN sent again locks the
+   * account), an enable and an activation.
+   */
+  neverRepeat?: boolean;
   /** This step runs although an earlier failure ended the chain (its own `requires` still count). */
   evenIfEnded?: boolean;
   /** The command to put in this step's failure alert. */
@@ -322,6 +328,9 @@ const BASE_JOBS: Job[] = [
         cwd: OPTIONS,
         timeoutMinutes: 5,
         onFail: 'continue',
+        // fetches and changes nothing, and has its own login lock, cool-down and refusal hold: a restart
+        // during it must not hold back the day's logins and activation
+        repeatAfterCut: true,
         notAfter: '09:10',
         alertLate: true,
         fixHint:
@@ -338,6 +347,7 @@ const BASE_JOBS: Job[] = [
         // there, handed to GitHub and written down, not killed here
         timeoutMinutes: 20,
         onFail: 'continue',
+        neverRepeat: true,
         // the old `broker-login` window (7 h from its slot: Quantiply any time, Kite too). The switch-on
         // below stops at 09:05: after that the 09:19 top-up chain's enable is the way in
         notAfter: '15:00',
@@ -361,6 +371,7 @@ const BASE_JOBS: Job[] = [
         timeoutMinutes: 10,
         // no retries: a second attempt could act on a half-finished first
         onFail: 'continue',
+        neverRepeat: true,
         notAfter: '09:05',
         alertLate: true,
         holdId: 'quantiply-deploy',
@@ -380,6 +391,7 @@ const BASE_JOBS: Job[] = [
         notAfter: '15:00',
         alertLate: true,
         onFail: 'continue',
+        neverRepeat: true,
         group: 'quantiply',
         alertsItself: true,
         fixHint:
@@ -399,6 +411,7 @@ const BASE_JOBS: Job[] = [
         timeoutMinutes: 10,
         // no retries: a second attempt could act on a half-finished first
         onFail: 'continue',
+        neverRepeat: true,
         notAfter: '09:05',
         alertLate: true,
         holdId: 'quantiply-deploy',
@@ -458,6 +471,7 @@ const BASE_JOBS: Job[] = [
         // state itself and reports the one not logged in), and the login part exits 1 when only one broker, or
         // only Quantiply · Shoonya, failed, which must not cost every AlgoTest account its day.
         onFail: 'continue',
+        neverRepeat: true,
         notAfter: '12:40',
         alertLate: true,
         holdId: 'algotest-activate',
@@ -484,7 +498,7 @@ const BASE_JOBS: Job[] = [
     catchUpHours: 7, // the logins' old window; each step has its own notAfter
     restartIfInterruptedUntil: '12:40',
     fixHint:
-      'Each failed step in the alert names its own fix. Read the alert first: a login sent or an algo switched on must not be sent or switched on again; run the rest with: bun run --filter @ata/scheduler jobs run morning-open --resume (or --from <step>)',
+      'Each failed step in the alert names its own fix. Read the alert first: a login sent or an algo switched on must not be sent or switched on again. Steps not reached: bun run --filter @ata/scheduler jobs run morning-open --resume (a failed login, switch-on or activation is not repeated); to run a failed one again: --from <step>',
   },
   fyersReminder('fyers-login-reminder', '08:05', 'morning', 1), // after ~09:05 the pick is near
   {

@@ -240,6 +240,18 @@ export function githubLoggedInToday(
   return runs.find((r) => r.conclusion === 'success' && !isOurs(r));
 }
 
+/**
+ * The first part could not read the settings and gave GitHub the WHOLE login: that run also logs in
+ * what the AlgoTest part would, so the Mac must not, even when the settings can be read again by then
+ * (two machines would type codes from the same seeds, or send a bad PIN twice).
+ */
+export function wholeLoginHandedOver(
+  status: { parts?: Record<string, PartBody> } | null,
+): PartBody['fallback'] | undefined {
+  const given = status?.parts?.quantiply?.fallback;
+  return given?.parts.includes('all') ? given : undefined;
+}
+
 /** The `.env` broker credentials GitHub's backup keeps its own copies of (repository secrets). */
 export const BACKUP_SECRETS = [
   'ALGOTEST_PHONE',

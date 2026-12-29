@@ -17,6 +17,7 @@ import {
   parsePart,
   partEnv,
   runLimitMinutes,
+  wholeLoginHandedOver,
   secretsReminder,
 } from './local-login-plan.js';
 
@@ -266,6 +267,21 @@ describe('the login in two parts (BL-234 Phase 4)', () => {
     assert.equal(runLimitMinutes('quantiply'), 12);
     assert.equal(runLimitMinutes('algotest'), 25);
     assert.equal(runLimitMinutes('all'), 40);
+  });
+
+  it('a whole login given to GitHub by the first part keeps the Mac off the second', () => {
+    const all = { parts: ['all'], url: 'https://gh/1' };
+    assert.deepEqual(
+      wholeLoginHandedOver({ parts: { quantiply: { ok: false, fallback: all } } }),
+      all,
+    );
+    const own = { parts: ['Quantiply · Angel One'], url: 'https://gh/2' };
+    assert.equal(
+      wholeLoginHandedOver({ parts: { quantiply: { ok: false, fallback: own } } }),
+      undefined,
+    );
+    assert.equal(wholeLoginHandedOver({ parts: { quantiply: { ok: true } } }), undefined);
+    assert.equal(wholeLoginHandedOver(null), undefined);
   });
 
   it('is nothing to log in only when every part says so', () => {

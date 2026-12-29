@@ -213,7 +213,8 @@ day against the last 1 Apr / 1 Oct, and this year's rows; `MOMENTUM_DATA_DIR` ho
   not run"). Failure policy: nothing skips anything; every step runs whatever the one before did. The login steps' timeouts are longer
   than `local-login.ts`'s own limits (`runLimitMinutes`; a test pins it), so a hung login is handed to GitHub, not killed here. Every login and activation step has NO retries (a refused PIN sent
   again locks an account; a second activation double-activates) and a step cut off mid-run is `unknown`, so a resume
-  refuses (exit 4) and the owner decides with `--from`. A step past its `notAfter` is `late` and, with `alertLate`, the
+  refuses (exit 4) and the owner decides with `--from`; one that ran and FAILED stays failed on a resume (`neverRepeat`)
+  until `--from` names it. `angel-check` alone is `repeatAfterCut`. A step past its `notAfter` is `late` and, with `alertLate`, the
   run counts it as a problem and the one alert names it (it is never waited for); the chain's `catchUpHours` is the
   old login window (7 h), each step has its own limit. The `quantiply` group is taken at the first Quantiply step and
   let go after the last step that needs it (`algotest-activate`), the span the old jobs held it (other chains still use it). The stop hold and the pause hold the

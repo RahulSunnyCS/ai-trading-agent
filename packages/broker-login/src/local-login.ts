@@ -29,6 +29,7 @@ import {
   parsePart,
   partEnv,
   runLimitMinutes,
+  wholeLoginHandedOver,
   secretsReminder,
 } from './local-login-plan.js';
 import { registerSecret } from './secrets.js';
@@ -272,6 +273,17 @@ async function loginBrokers(
     );
   };
 
+  if (part === 'algotest' && !dryRun) {
+    const earlier = wholeLoginHandedOver(await readStatus(statusFile));
+    if (earlier) {
+      console.log(
+        `the Quantiply part handed the whole login to GitHub (${earlier.url}): nothing to do here. If that run failed, log in here with no --part.`,
+      );
+      await status({ ok: false, fallback: earlier });
+      return 1;
+    }
+  }
+
   let env: LoginEnv | null;
   let source: string;
   try {
@@ -283,17 +295,6 @@ async function loginBrokers(
     const text = `⚠️ Automation settings unreadable (${describe(error)}): the broker login goes to GitHub. Re-save Settings › Automation.`;
     console.warn(text);
     if (dryRun) return 0;
-    // the first part already handed the whole login to GitHub
-    if (part === 'algotest') {
-      const earlier = (await readStatus(statusFile))?.fallback as PartBody['fallback'];
-      if (earlier?.parts?.includes('all')) {
-        console.log(
-          'the whole login was handed to GitHub by the Quantiply part: nothing to do here',
-        );
-        await status({ ok: false, fallback: earlier });
-        return 1;
-      }
-    }
     try {
       const at = new Date().toISOString();
       const url = await dispatch({});

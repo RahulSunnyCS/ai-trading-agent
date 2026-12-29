@@ -252,7 +252,10 @@ per-step failure policy. The rest moved to Phase 2 (below).
   - The 09:00 summary and the message read each part, so one part handed to GitHub cannot hide the other's refusal; a
     whole login by hand replaces the morning's failed parts.
   - `algotest-stop` carries main's daily AlgoTest book stop (2026-11-27), which the old `algotest-activate` job ran first.
-  - 32 → 29 jobs.
+  - A restart's own resume, and `--resume`, no longer repeat a login, switch-on or activation that FAILED
+    (`neverRepeat`; only `--from <step>` does), and a cut during `angel-check` no longer blocks the morning.
+  - When the first part gave GitHub the whole login, the AlgoTest part stays off even if the settings read again.
+  - 32 → 29 jobs. The step order under "Built" above is the first build's; the one here is current.
   - If PR #459's fixes to resume (`previousForSlot` / `lastSince`) land differently, rebase and re-run `morning-open.test.ts`.
 - **Done when:** a dry run over a week of recorded timings matches the old order; then two live mornings with the old
   jobs switched off by `jobs settings` one at a time, no refused PIN, no double activation, one morning message and the
