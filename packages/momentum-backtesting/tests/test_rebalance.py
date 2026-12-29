@@ -306,8 +306,9 @@ def test_local_browser_oauth_caches_token_only_after_valid_state(monkeypatch):
 
     assert client.get("/api/auth/fyers/status").json()["connected"] is False
     started = client.get("/api/auth/fyers/start", follow_redirects=False)
-    assert started.status_code == 302
+    assert started.status_code == 200
     assert started.headers["cache-control"] == "no-store"
+    assert 'content="0;url=https://api-t1.fyers.in/login?state=test-state"' in started.text
     assert client.get("/api/auth/fyers/callback?state=wrong&auth_code=A").status_code == 400
     assert saved == []
     accepted = client.get("/callback?state=test-state&auth_code=A")
@@ -329,9 +330,36 @@ def test_fyers_start_does_not_loop_when_redirect_uri_is_the_dashboard(monkeypatc
     client = TestClient(api.create_app())
 
     first = client.get("/api/auth/fyers/start", follow_redirects=False)
-    assert first.headers["location"] == "http://127.0.0.1:5190/api/auth/fyers/start?handoff=1"
+    assert "url=http://127.0.0.1:5190/api/auth/fyers/start?handoff=1" in first.text
     returned = client.get("/api/auth/fyers/start?handoff=1", follow_redirects=False)
-    assert returned.headers["location"] == "https://api-t1.fyers.in/login"
+    assert 'url=https://api-t1.fyers.in/login"' in returned.text
+
+
+def test_fyers_start_hands_the_browser_on_with_a_page_not_a_redirect(monkeypatch):
+    # The hosted dashboard's proxy (OpenNext's fetch) follows a 302 itself, without the
+    # person's Access sign-in, so the login start showed Access's 403. A 200 page passes
+    # through and the browser makes the hop.
+    monkeypatch.setattr(api, "load_repo_env", lambda: None)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example/db")
+    monkeypatch.setattr(
+        fyers,
+        "_oauth_config",
+        lambda: ("APP-100", "secret", "https://dash.example/api/auth/fyers/callback"),
+    )
+    target = "https://api-t1.fyers.in/login?redirect_uri=x&state=a&b=</script>"
+    monkeypatch.setattr(fyers, "build_auth_url", lambda: (target, "a"))
+    client = TestClient(api.create_app())
+
+    handoff = client.get("/api/auth/fyers/start", follow_redirects=False)
+    assert handoff.status_code == 200 and "location" not in handoff.headers
+    assert "url=https://dash.example/api/auth/fyers/start?handoff=1" in handoff.text
+    page = client.get("/api/auth/fyers/start?handoff=1", follow_redirects=False)
+    assert page.status_code == 200 and "location" not in page.headers
+    assert page.headers["content-type"].startswith("text/html")
+    assert page.headers["cache-control"] == "no-store"
+    # The URL is escaped in the markup and cannot close the script early.
+    assert "&amp;b=&lt;/script&gt;" in page.text
+    assert '</script>"' not in page.text and "<\\/script>" in page.text
 
 
 def test_fyers_status_reports_a_token_fyers_rejects_as_expired(monkeypatch):
@@ -386,3 +414,29 @@ def test_fyers_probe_treats_a_gateway_403_as_unknown_not_rejected(monkeypatch):
 
     monkeypatch.setattr(fyers.urllib.request, "urlopen", unauthorized)
     assert fyers.probe_token(creds401) == "rejected"
+
+
+def test_fyers_probe_reads_the_verdict_in_a_400_answer(monkeypatch):
+    """2026-12-21: Fyers answers a dead token on /profile with HTTP 400 and its own JSON
+    verdict; the probe read that as 'unknown' and token-status said Fyers accepted it."""
+    import io
+    import urllib.error
+
+    def answer(code, body):
+        def fake_urlopen(_request, timeout=0):
+            raise urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body))
+
+        return fake_urlopen
+
+    cases = [
+        (400, b'{"s":"error","code":-16,"message":"Token is Invalid or Expired"}', "rejected"),
+        (400, b'{"s":"error","code":-300,"message":"Invalid symbol"}', "unknown"),
+        (400, b"not json", "unknown"),
+        (400, b"", "unknown"),
+        (500, b'{"s":"error","message":"Please provide valid token"}', "rejected"),
+        (403, b'{"s":"error","message":"Token is Invalid or Expired"}', "unknown"),
+    ]
+    for i, (code, body, want) in enumerate(cases):
+        creds = fyers.Credentials("APP-100", f"tok-probe-400-{i:04d}", "test")
+        monkeypatch.setattr(fyers.urllib.request, "urlopen", answer(code, body))
+        assert fyers.probe_token(creds) == want, (code, body)

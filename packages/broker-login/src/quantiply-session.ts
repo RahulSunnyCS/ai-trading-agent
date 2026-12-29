@@ -107,6 +107,21 @@ export async function checkLoginHold(
   }
 }
 
+/** The broker refused these credentials: hold the account's logins until they change in .env. */
+export async function writeLoginHold(
+  c: QCredentials,
+  stateDir: string,
+  detail: string,
+  holdFile?: string,
+): Promise<void> {
+  const hold = holdFile ?? holdPath(stateDir, c.broker);
+  await mkdir(dirname(hold), { recursive: true });
+  await writeFile(
+    hold,
+    `${JSON.stringify({ at: new Date().toISOString(), fingerprint: fingerprintOf(c), detail })}\n`,
+  ).catch(() => undefined);
+}
+
 const windowPath = (stateDir: string, broker: QuantiplyBroker) =>
   join(stateDir, `totp-window-${broker}.json`);
 
@@ -148,7 +163,7 @@ export function claimedWindow(atMs: number = Date.now()): number {
   return atMs % 30_000 > 25_000 ? w + 1 : w;
 }
 
-async function stampTotpWindow(
+export async function stampTotpWindow(
   stateDir: string,
   broker: QuantiplyBroker,
   window: number = totpWindow(),
@@ -376,12 +391,7 @@ async function loginOnce(
       }
     } catch (error) {
       if (error instanceof BrokerLoginError && error.kind === 'CREDENTIALS_REJECTED') {
-        const hold = opts.holdFile ?? holdPath(stateDir, c.broker);
-        await mkdir(dirname(hold), { recursive: true });
-        await writeFile(
-          hold,
-          `${JSON.stringify({ at: new Date().toISOString(), fingerprint: fingerprintOf(c), detail: describe(error) })}\n`,
-        ).catch(() => undefined);
+        await writeLoginHold(c, stateDir, describe(error), opts.holdFile);
         throw new LoginRefused(describe(error));
       }
       throw error;

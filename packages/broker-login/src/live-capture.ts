@@ -3,16 +3,16 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isTradingDay } from '@trading/market-reference';
-import type { APIRequestContext } from 'playwright';
+import type { APIRequestContext, BrowserContext } from 'playwright';
 import { chromium } from 'playwright';
-import { algotestLogin } from './algotest.js';
+import { missingCredentials, openAlgotest } from './algotest-session.js';
+import { MAIN_SITE, SHOONYA_SITE, type Site, onShoonyaSite, siteFile } from './algotest-site.js';
 import {
   type Platform,
   describeSource,
   effectiveRow,
   readAutomation,
 } from './automation-settings.js';
-import { normalizePhone } from './config.js';
 import { describe } from './diagnose.js';
 import {
   type LiveBroker,
@@ -48,7 +48,6 @@ import {
   quantiplyCredentials,
   quantiplyLedgerPath,
 } from './quantiply-session.js';
-import { registerSecret } from './secrets.js';
 import { ALGOTEST_API, csrfToken } from './strategy-delete.js';
 import { istToday, parseLedger } from './strategy-plan.js';
 
@@ -72,8 +71,6 @@ import { istToday, parseLedger } from './strategy-plan.js';
  *   refused Quantiply login). `--soft-fail` exits 0 anyway (the 15:40 attempt; its retry job
  *   alerts).
  */
-
-const VIEWPORT = { width: 1440, height: 900 };
 
 interface Section {
   section: SectionLine;
@@ -117,29 +114,26 @@ async function captureAlgotest(
   days: string[],
   today: string,
   ledgerPath: string,
+  site: Site,
 ): Promise<Section[]> {
-  const phone = process.env.ALGOTEST_PHONE?.trim();
-  const password = process.env.ALGOTEST_PASSWORD?.trim();
-  if (!phone || !password) {
-    const why = 'ALGOTEST_PHONE / ALGOTEST_PASSWORD missing from .env';
-    return days.map((d) => sectionLine(d, 'algotest', 'all', [], why, 'config'));
+  const section = site.key === 'shoonya' ? 'finvasia' : 'all';
+  const missing = missingCredentials(site);
+  if (missing.length) {
+    const why = `${missing.join(' / ')} missing from .env`;
+    return days.map((d) => sectionLine(d, 'algotest', section, [], why, 'config'));
   }
-  registerSecret(password);
   const ledger = existsSync(ledgerPath) ? parseLedger(await readFile(ledgerPath, 'utf8')) : [];
   const own = algotestOwnership(ledger);
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({
-      viewport: VIEWPORT,
-      locale: 'en-IN',
-      timezoneId: 'Asia/Kolkata',
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(20_000);
+    let context: BrowserContext;
     try {
-      await algotestLogin(page, { phone: normalizePhone(phone), password });
+      ({ context } = await openAlgotest(browser, site, 'live-capture'));
     } catch (error) {
-      return days.map((d) => sectionLine(d, 'algotest', 'all', [], describe(error)));
+      const config = error instanceof LoginHeld || error instanceof LoginRefused;
+      return days.map((d) =>
+        sectionLine(d, 'algotest', section, [], describe(error), config ? 'config' : 'retry'),
+      );
     }
     const csrf = await csrfToken(context);
     const out: Section[] = [];
@@ -180,11 +174,12 @@ async function captureAlgotest(
           const m = algotestMultiplier(info);
           if (m !== null) multipliers.set(line.platform_id, m);
         }
-        out.push(
-          sectionLine(day, 'algotest', 'all', algotestLines(day, lists, own, multipliers), null),
+        const lines = algotestLines(day, lists, own, multipliers).map((l) =>
+          site.key === 'shoonya' ? { ...l, site: 'shoonya' as const } : l,
         );
+        out.push(sectionLine(day, 'algotest', section, lines, null));
       } catch (error) {
-        out.push(sectionLine(day, 'algotest', 'all', [], describe(error)));
+        out.push(sectionLine(day, 'algotest', section, [], describe(error)));
       }
     }
     return out;
@@ -313,9 +308,20 @@ async function main(): Promise<number> {
       const row = effectiveRow(automation, platform, b);
       return row.login || row.upload;
     });
-  const wanted: string[] = [];
-  if (only !== 'quantiply' && on('algotest').length) wanted.push(sectionKey('algotest', 'all'));
-  if (only !== 'algotest') for (const b of on('quantiply')) wanted.push(sectionKey('quantiply', b));
+  // Shoonya's own AlgoTest site is read only for sessions traded through it, and the main site for
+  // every day (before the move it held both accounts).
+  const wantedFor = (day: string): string[] => {
+    const out: string[] = [];
+    if (only !== 'quantiply' && on('algotest').length) {
+      const moved = onShoonyaSite({ day });
+      if (!moved || on('algotest').includes('angelone')) out.push(sectionKey('algotest', 'all'));
+      if (moved && on('algotest').includes('finvasia'))
+        out.push(sectionKey('algotest', 'finvasia'));
+    }
+    if (only !== 'algotest') for (const b of on('quantiply')) out.push(sectionKey('quantiply', b));
+    return out;
+  };
+  const wanted = wantedFor(values.day ?? today);
   console.log(`live capture (${describeSource(automation)}): ${wanted.join(', ') || 'nothing on'}`);
   if (!wanted.length) return 0;
 
@@ -341,7 +347,7 @@ async function main(): Promise<number> {
     for (const d of existing) files.set(d, (await readDay(dayPath(d))) ?? []);
     days = values['no-backfill']
       ? []
-      : backfillDays(today, existing[0] ?? null, files, wanted, isTradingDay);
+      : backfillDays(today, existing[0] ?? null, files, wantedFor, isTradingDay);
     if (isTradingDay(today)) {
       if (sessionOver()) days.push(today);
       else console.log('before 15:30 IST: today is not read yet');
@@ -352,7 +358,7 @@ async function main(): Promise<number> {
   for (const day of days) {
     const prev = (await readDay(dayPath(day))) ?? [];
     previous.set(day, prev);
-    for (const k of sectionsToRead(prev, wanted, values.force)) {
+    for (const k of sectionsToRead(prev, wantedFor(day), values.force)) {
       toRead.set(k, [...(toRead.get(k) ?? []), day]);
     }
   }
@@ -364,12 +370,14 @@ async function main(): Promise<number> {
   const sections: Section[] = [];
   for (const [k, ds] of toRead) {
     console.log(`reading ${k} for ${ds.join(', ')}`);
-    if (k === sectionKey('algotest', 'all')) {
+    if (k.startsWith('algotest.')) {
+      const site = k === sectionKey('algotest', 'all') ? MAIN_SITE : SHOONYA_SITE;
       sections.push(
         ...(await captureAlgotest(
           ds,
           today,
-          join(dataRoot, 'rotation', 'algotest', 'ledger.jsonl'),
+          join(dataRoot, 'rotation', 'algotest', siteFile(site, 'ledger.jsonl')),
+          site,
         )),
       );
     } else {

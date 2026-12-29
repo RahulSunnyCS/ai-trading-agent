@@ -11,7 +11,7 @@ Personal preferences for this browser, what the daily automation does on AlgoTes
 | Navigation | Show, hide and reorder sidebar tabs, section by section. Today's picks and Options Lab are two entries, as are Momentum and Momentum Lab, so the research can be hidden and the daily pages kept. Settings and this Guide cannot be hidden. The last section, **Archived engine** (Trades, P&L, Personalities, Regimes, Coverage, Billing), starts hidden; show any of them here. **Reset** puts the default back, archive hidden. |
 | Browser alerts | A warning in the dashboard before the Fyers token expires. |
 | Automation | What the daily jobs do (below). |
-| Telegram alerts | One level per message type: **On**, **Failures only** (its problems are sent, its routine "it worked" reports are not) or **Off**. Every message has a line here: broker logins, Quantiply, the 09:16 pick, the 16:00 result, the momentum messages, the options evening summary, the morning summary, the trade monitor, scheduler failures, missed runs and recoveries, the digest and the backup. Defaults: the momentum preview and "recovered" off; the momentum journal check, live-rules status, options evening summary and the 15:40 Quantiply switch-off failures only; the rest on. The -₹8,000 loss alert and a live-money rule that is hit always send. |
+| Telegram alerts | One level per message type: **On**, **Failures only** (its problems are sent, its routine "it worked" reports are not) or **Off**. Every message has a line here: broker logins, Quantiply, the 09:16 pick, the 16:00 result, the momentum messages, the options evening summary, the morning summary, the trade monitor, scheduler failures, missed runs and recoveries, the digest and the backup. The Friday Momentum jobs send nothing by themselves: one orders message on the order day, and one on Friday evening only when something needs you. Defaults: the momentum preview and "recovered" off; the momentum journal check, live-rules status, options evening summary and the 15:40 Quantiply switch-off failures only; the rest on. The -₹8,000 loss alert and a live-money rule that is hit always send. |
 | Account | The dashboard is protected by a single shared password when it runs on your own computer in production mode (`bun run start:prod`); when it is hosted behind Cloudflare Access, signing in is a Google sign-in or an emailed code instead. In local dev mode there is no sign-in. **Log out** ends your session. |
 | About | What the dashboard is connected to. **Developer mode** shows each screen's list of unfinished work next to its title. |
 
@@ -33,7 +33,11 @@ Three master switches, then one block per platform and broker.
 - **Automated uploads:** the evening and 09:16 top-up uploads.
 - **Automated deployment:** deploying the uploaded strategies. Deploying also stays off until its `.env` switch is on.
 
-**Blocks.** There are four: AlgoTest · Shoonya, AlgoTest · Angel One, Quantiply · Angel One and Quantiply · Shoonya. Each has:
+**Blocks.** There are four: AlgoTest · Shoonya, AlgoTest · Angel One, Quantiply · Angel One and Quantiply · Shoonya.
+
+From the session of 29 December 2026, **AlgoTest · Shoonya** uses its own site, [shoonya.algotest.in](https://shoonya.algotest.in), with its own strategies and deploys. **AlgoTest · Angel One** stays on algotest.in. The stop button and the trade monitor do not reach the Shoonya site: square off there by hand.
+
+Each block has:
 
 - **Log in at 08:00:** this broker is logged in on this platform.
 - **List:** which picks this platform gets, if any:
@@ -80,7 +84,7 @@ A warning badge on a block means its master switch holds it back.
 **Margin check.** Below the capital, two numbers for the margin block at the end of your copy of the 16:00 result message (never the group's): the **buffer** (10% until you change it) and how many **days of each type** it looks back over (6). For every account whose row uploads a list, the block says whether tomorrow's lots fit:
 
 - **Needs**: the most a lot needed on the last days of tomorrow's type (NIFTY expiry, SENSEX expiry, both, or non-expiry), from Angel One's daily margin statements and the lots open together that day, times tomorrow's lots (the Dir ×2 and multiplier of that row's export), plus the buffer. A Buy add-on pick is bought, so it needs only its premium and is named, not counted. Your own strategies on the account come on top.
-- **Free**: Angel One's free margin as the 15:50 job read it after the close; for Shoonya, its newest margin statement plus today's profit or loss.
+- **Free**: Angel One's free margin as the evening run read it after the close; for Shoonya, its newest margin statement plus today's profit or loss.
 - **50:50**: the exchange wants half the margin in cash (cash, pledged Liquid BeES and other liquid funds, pledged SGBs). Shoonya is held to it strictly: it can use at most twice its cash. For Angel One a line says how much cash would clear the shortfall and what the collateral interest on it costs a day (`cash ₹1.1 L of the ₹3.2 L 50:50 wants: add ₹2 L to clear about ₹58 a day of interest`).
 - The verdict is `✅ fits, ₹2.9 L spare` or `⚠️ short ₹1 L · 2 lots fit`. Nothing is changed for you: the lots stay as the settings say.
 

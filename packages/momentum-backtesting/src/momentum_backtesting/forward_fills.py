@@ -8,15 +8,16 @@ Inputs, all read-only:
   imports `option-backtesting`, whose `realised/` reads the same store for the Trade book;
 - the lot ledger (`momentum_lot_events`, BL-142): which lot (sleeve) each share was booked to, and
   the pending lot's plan (`momentum_lot_state.planned`), for fills not booked yet;
-- the Friday 14:15 orders (`momentum_orders`): what each lot was told to trade, at what price;
+- the order-day orders (`momentum_orders`): what each lot was told to trade, at what price;
 - the journal: the sleeve's scored row for the week (`forward_score.select`), its target portfolio.
 
 A **real rebalance** is a lot's due week from the paper start on: the journal row's
 `rebalance.on_cadence` is true. Its fills are those the ledger (or the pending plan) books to the
 lot, matched to the contract-note fills symbol by symbol, oldest first (FIFO), and dated from that
-Friday's 14:00 to the lot's next due week. Fills nothing books are listed as outside the lots.
+week's open (`holdings_store.week_opens`) to the lot's next due week. Fills nothing books are listed
+as outside the lots.
 
-Per name: what the signal said (action, target weight), what the 14:15 orders said (shares,
+Per name: what the signal said (action, target weight), what the orders said (shares,
 price), what was done (shares, average price, charges from the note, shared by trade value),
 the difference, and the fill against the model's fill prices: Friday's close (ideal) and the next
 session's open (achievable), in basis points, positive = paid more on a buy / got less on a sell.
@@ -36,6 +37,7 @@ import pandas as pd
 
 from . import engine
 from .forward_score import IST, select
+from .holdings_store import week_opens
 
 KITE = "kite"
 NOT_BOOKED = "plan (not booked yet)"
@@ -112,11 +114,18 @@ class Claim:
 
 
 def claims(events: list[dict], planned: dict[str, dict[str, float]], at: str) -> list[Claim]:
-    """The ledger's events in booking order, then the pending plan (not yet booked)."""
+    """The ledger's events in booking order, then the pending plan (not yet booked). A move between
+    lots has no trade behind it, so it claims no fill: kind `transfer`, or the owner's `manual`
+    corrections of one stock made together that add up to nothing."""
+    moved: dict[tuple[str, str], float] = defaultdict(float)
+    for e in events:
+        if e["kind"] == "manual":
+            moved[(e["at"], e["symbol"])] += float(e["delta"])
     out = [
         Claim(e["sleeve_id"], e["symbol"], float(e["delta"]), e["kind"], e["at"], e.get("note"))
         for e in sorted(events, key=lambda e: e["at"])
-        if e["kind"] != "transfer"  # a move between lots: no trade stands behind it
+        if e["kind"] != "transfer"
+        and not (e["kind"] == "manual" and abs(moved[(e["at"], e["symbol"])]) < 1e-9)
     ]
     for sleeve_id, plan in (planned or {}).items():
         for symbol, delta in plan.items():
@@ -229,7 +238,7 @@ def reconcile(
         when = fill.at
         chosen = None
         for week in weeks:
-            start = datetime.fromisoformat(f"{week}T14:00:00").replace(tzinfo=IST)
+            start = datetime.fromisoformat(week_opens(week)).replace(tzinfo=IST)
             if when >= start:
                 chosen = week
         return chosen
@@ -260,7 +269,7 @@ def reconcile(
                     first_week=week == paper_start,
                     new_lot=week == paper_start
                     or not any(
-                        e["sleeve_id"] == sleeve_id and e["at"] < f"{week}T14:00" for e in events
+                        e["sleeve_id"] == sleeve_id and e["at"] < week_opens(week) for e in events
                     ),
                 )
             )
@@ -419,7 +428,7 @@ def _one_rebalance(
                 "avg_first_day": avg_now,
                 "shares_later": abs(later_shares) if r and later_shares else None,
                 "avg_later": avg_later,
-                # Against the 14:15 orders when there were any, else the model's whole shares.
+                # Against the orders when there were any, else the model's whole shares.
                 "difference": (abs(shares) if r else 0.0) - reference_qty
                 if reference_qty is not None
                 else None,
@@ -436,7 +445,7 @@ def _one_rebalance(
                 "status": _status(action, weight, plan_qty, abs(shares) if r else None),
             }
         )
-    # What the 14:15 orders meant the lot to hold: the names they target (a sold name has no
+    # What the orders meant the lot to hold: the names they target (a sold name has no
     # target, so a sale never reads as a disagreement).
     plan_names = {name for name, row in plan.items() if (row.get("target") or 0) > 0}
     settings = found["row"].get("settings") or "{}"
@@ -454,9 +463,9 @@ def _one_rebalance(
         "entry_id": found["row"]["entry_id"],
         "recorded_at": found["row"]["recorded_at"],
         "budget": budget,
-        "budget_from": "the 14:15 orders" if lot and lot.get("budget") else "the lot size",
+        "budget_from": "the orders" if lot and lot.get("budget") else "the lot size",
         "orders_at": lot.get("created_at") if lot else None,
-        # Names the 14:15 orders and the journal's final signal disagree on (the orders decide on
+        # Names the orders and the journal's final signal disagree on (the orders decide on
         # live prices before the close; the final on the close, recorded after it).
         "plan_differs": sorted(plan_names ^ set(by_base)) if plan else [],
         "rows": rows,
@@ -468,7 +477,7 @@ def _one_rebalance(
 def _status(
     action: str | None, weight: float | None, plan_qty: float | None, qty: float | None
 ) -> str:
-    """done / shares differ (against the 14:15 orders) / missed (the signal or the orders traded
+    """done / shares differ (against the orders) / missed (the signal or the orders traded
     it, nothing was done) / extra (done, but neither asked for it) / held (no trade asked)."""
     asked = bool(plan_qty) or action in ("BUY", "SELL", "ADD", "TRIM")
     if not qty:

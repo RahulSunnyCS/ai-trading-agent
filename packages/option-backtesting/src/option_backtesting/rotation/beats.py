@@ -25,6 +25,7 @@ import numpy as np
 from ..fyers.daily import data_dir
 from . import base as base_mod
 from . import candles
+from .entries import read as read_entries
 from .lists import MIN_WIDE_N
 from .readout import N_RUNS, _grosses, block_bootstrap_mean, random_day
 from .variants import is_buy, is_wide
@@ -54,10 +55,9 @@ def _late_days(root: Path, book: str) -> set[date]:
     the registered read-out never scores them, so neither does this."""
     if book == "base":
         return set()
-    path = candles.store.journal_path(root, "t1" if book == "t1" else None)
     return {
         date.fromisoformat(e["day"])
-        for e in candles.journal.read(path)
+        for e in read_entries(root, "t1" if book == "t1" else None)
         if not e.get("before_first_entry", False)
     }
 

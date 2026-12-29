@@ -310,6 +310,14 @@ Each broker's card opens its "Broker Settings": Stop Loss, Target Profit, a trai
 `src/broker-stop.ts` (first step of `algotest-activate`) uses both. Not yet seen: a save made by the
 tool, the stored sign of `StopLoss`, and whether yesterday's setting reads inactive next morning.
 
+**Shoonya's own site (2026-12-28).** `shoonya.algotest.in` is the same web app and API host
+(`api.algotest.in`) under Shoonya's name. Read from its public pages and scripts, nothing signed in:
+`/login` has one button, "Connect your Shoonya account", to
+`https://api.shoonya.com/OAuthlogin/authorize/oauth?client_id=Algotest`, which returns to
+`/sso-shoonya?code=…`; the page posts the code to the API and is then signed in. Its broker is
+`Broker.ShoonyaPartner`. Payments are enabled in its configuration, so a plan or credits may be
+needed there. How the jobs use it: `packages/broker-login/CLAUDE.md`, "Two AlgoTest sites".
+
 ## Pending actions → moved
 
 **Everything blocked on the repo owner now lives in [`/TODO.md`](../TODO.md)**,

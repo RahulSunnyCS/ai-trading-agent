@@ -1,4 +1,5 @@
 import type { Page, Response } from 'playwright';
+import { livePage } from './selectors.js';
 
 /**
  * Open /live and wait until the page has received the account's deployments.
@@ -11,6 +12,7 @@ import type { Page, Response } from 'playwright';
  * from a page that has not loaded.
  */
 export async function openLive(page: Page, url: string, timeout = 30_000): Promise<void> {
+  await closeTelegramBox(page);
   const deployments = page.waitForResponse(isDeploymentsAnswer, { timeout });
   // the navigation may fail first: the wait must not then reject unhandled
   deployments.catch(() => undefined);
@@ -18,6 +20,22 @@ export async function openLive(page: Page, url: string, timeout = 30_000): Promi
   await deployments;
   // the answer is drawn a moment after it arrives
   await page.waitForTimeout(RENDER_MS);
+}
+
+const watched = new WeakSet<Page>();
+
+/**
+ * AlgoTest covers /live with "Enter your telegram account" until one is linked, and every click
+ * behind it times out (shoonya.algotest.in, 2026-12-28). From here on, a click on `page` that
+ * finds the box in its way closes it with its own X and goes on. Nothing is ever linked.
+ */
+export async function closeTelegramBox(page: Page): Promise<void> {
+  if (watched.has(page)) return;
+  watched.add(page);
+  await page.addLocatorHandler(livePage.telegramBox(page), async () => {
+    console.log('  closing AlgoTest\'s "Enter your telegram account" box');
+    await livePage.telegramBoxClose(page).click({ timeout: 5_000 });
+  });
 }
 
 export const RENDER_MS = 1_500;

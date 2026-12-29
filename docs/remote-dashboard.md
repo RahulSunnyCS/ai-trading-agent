@@ -121,15 +121,20 @@ work from anywhere, a phone included:
 1. Fyers: set the app's redirect URL (myapi.fyers.in › your app) to
    `https://<dashboard-host>/api/auth/fyers/callback`, and `FYERS_REDIRECT_URI` in the repo `.env`
    to the same. A login started on the laptop's own dashboard then also finishes through the
-   hosted host (the start handoff sends it there), so it needs the tunnel up too.
+   hosted host (the start handoff sends it there), so it needs the tunnel up too. The Momentum
+   API answers the login start with a small page that moves the browser on, never a 302: the
+   hosted dashboard's proxy (OpenNext's fetch) follows a redirect itself, without your Access
+   sign-in, which showed Access's 403 "Forbidden" page.
 2. Kite: set the Kite Connect app's redirect URL (developers.kite.trade) to
    `https://<dashboard-host>/api/momentum/kite/callback`. `mbt kite login` goes the same way.
 3. `DASHBOARD_PUBLIC_URL=https://<dashboard-host>` in the repo `.env`: the login reminders
-   (Fyers trading days 08:05 and 15:30, Kite Fri 13:30 and Mon 08:45) link to
+   (Fyers, trading days 08:05 and 15:30) link to
    `<dashboard-host>/brokerLogins`.
 4. Keep the Momentum API and the tunnel running: `deploy/launchd/install.sh` installs the
    `com.ai-trading-agent.momentum-api` and `com.ai-trading-agent.tunnel` agents
-   (`deploy/launchd/README.md`). A reminder says when either is down.
+   (`deploy/launchd/README.md`). A reminder says when either is down. It also installs
+   `com.ai-trading-agent.options-api`, which the Options Lab and Trade book pages need (HTTP 502
+   without it); no reminder watches that one.
 5. Restart the scheduler and the API after the `.env` change:
    `launchctl kickstart -k gui/$(id -u)/com.ai-trading-agent.scheduler` and the same for
    `com.ai-trading-agent.momentum-api`.

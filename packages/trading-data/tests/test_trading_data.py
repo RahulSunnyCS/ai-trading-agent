@@ -42,10 +42,12 @@ def test_fresh_catalog_migrates_once_and_loads_reference(root):
             ("013_momentum_kite",),
             ("014_momentum_lots",),
             ("015_result_change_data_extended",),
+            ("016_lot_event_transfer",),
+            ("017_momentum_planned_orders",),
         ]
         assert con.execute("SELECT count(*) FROM ref_lot_sizes").fetchone()[0] > 0
     with connect(root) as con:  # second open: nothing re-applied, nothing duplicated
-        assert con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 15
+        assert con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 17
 
 
 # The orders tables as the first draft of BL-051 Phase 3 created them, applied to the owner's live

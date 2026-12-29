@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
 import duckdb
@@ -243,19 +244,99 @@ def _order_row(row: tuple) -> dict[str, Any]:
 
 
 def latest_orders(
-    con: duckdb.DuckDBPyConnection, who: str, favourite_id: str, *, on_friday: bool = False
+    con: duckdb.DuckDBPyConnection, who: str, favourite_id: str
 ) -> dict[str, Any] | None:
-    """The newest set of orders made for `favourite_id`, whatever the week, or None.
-    `on_friday`: only orders made on their own Friday (the 14:15 job, or a run by hand that
-    day), the only runs that move the lot ledger's pending lot; a run by hand earlier in the
-    week plans the coming Friday and changes nothing in the ledger."""
-    friday = " AND left(created_at, 10) = CAST(week AS VARCHAR)" if on_friday else ""
+    """The newest set of orders made for `favourite_id`, whatever the week, or None."""
     row = con.execute(
         f"SELECT {_ORDER_COLUMNS} FROM momentum_orders "
-        f"WHERE owner = ? AND favourite_id = ?{friday} ORDER BY created_at DESC LIMIT 1",
+        "WHERE owner = ? AND favourite_id = ? ORDER BY created_at DESC LIMIT 1",
         [who, favourite_id],
     ).fetchone()
     return _order_row(row) if row else None
+
+
+def save_planned(con: duckdb.DuckDBPyConnection, who: str, payload: dict[str, Any]) -> None:
+    """Keep a week's orders as planned ahead of its order day (one row a week, replaced)."""
+    con.execute(
+        "INSERT OR REPLACE INTO momentum_planned_orders "
+        "(owner, week, made_at, favourite_id, payload) VALUES (?, ?, ?, ?, ?)",
+        [
+            who,
+            payload["week"],
+            payload["made_at"],
+            (payload.get("headline") or {}).get("id"),
+            json.dumps(payload, default=str),
+        ],
+    )
+
+
+def planned_for(con: duckdb.DuckDBPyConnection, who: str, week: str) -> dict[str, Any] | None:
+    """The orders planned ahead for `week` (an ISO Friday), or None."""
+    row = con.execute(
+        "SELECT payload FROM momentum_planned_orders WHERE owner = ? AND week = ?", [who, week]
+    ).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def order_day(con: duckdb.DuckDBPyConnection, week: date) -> date:
+    """The day the orders of the Friday `week` are made and traded: that Friday, or the last
+    session before it when the exchange is shut (Thu 24 Dec for Fri 25 Dec 2026)."""
+    shut = {
+        r[0]
+        for r in con.execute(
+            "SELECT date FROM ref_holidays WHERE date BETWEEN ? AND ?",
+            [week - timedelta(days=7), week],
+        ).fetchall()
+    }
+    return _last_session(week, shut)
+
+
+#: The first week whose orders are made in the morning (owner, 2026-12-25); before it at 14:15.
+MORNING_ORDERS_FROM = "2027-01-01"
+
+
+@lru_cache(maxsize=4)
+def _holidays(root: str) -> frozenset[date]:
+    from .db_read import read_catalog
+
+    with read_catalog() as con:
+        return frozenset(r[0] for r in con.execute("SELECT date FROM ref_holidays").fetchall())
+
+
+def _last_session(week: date, shut: frozenset[date] | set[date]) -> date:
+    day = week
+    while day > week - timedelta(days=7) and (day.weekday() >= 5 or day in shut):
+        day -= timedelta(days=1)
+    return day
+
+
+def week_opens(week: str) -> str:
+    """When the trades of the Friday `week` can begin ('YYYY-MM-DDTHH:MM', IST): the market open of
+    its order day, or 14:00 that Friday for the weeks whose orders were made at 14:15."""
+    if week < MORNING_ORDERS_FROM:
+        return f"{week}T14:00"
+    from trading_data.db import data_root
+
+    try:
+        shut = _holidays(str(data_root()))
+    except Exception:  # noqa: BLE001 - no or a locked catalog: assume an open Friday
+        shut = frozenset()
+    return f"{_last_session(date.fromisoformat(week), shut)}T09:15"
+
+
+def tradable_orders(
+    con: duckdb.DuckDBPyConnection, who: str, favourite_id: str, *, since: str = ""
+) -> list[dict[str, Any]]:
+    """The orders made for `favourite_id` on their own order day or after it, newest first (from
+    the day `since` on): the ones the owner trades, and the only runs that move the lot ledger's
+    pending lot. A run earlier in the week plans the coming Friday and is left out."""
+    rows = con.execute(
+        f"SELECT week, {_ORDER_COLUMNS} FROM momentum_orders "
+        "WHERE owner = ? AND favourite_id = ? AND created_at >= ? ORDER BY created_at DESC",
+        [who, favourite_id, since],
+    ).fetchall()
+    days = {week: order_day(con, week).isoformat() for week in {r[0] for r in rows}}
+    return [_order_row(r[1:]) for r in rows if str(r[1])[:10] >= days[r[0]]]
 
 
 def orders_for(con: duckdb.DuckDBPyConnection, who: str, week: str) -> list[dict[str, Any]]:

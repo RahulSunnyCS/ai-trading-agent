@@ -39,6 +39,14 @@ export const loginPage = {
 };
 
 /**
+ * shoonya.algotest.in/login (seen 2026-12-28): no phone form, only this button, which opens
+ * Shoonya's own login page (`finvasiaForm`). Its element was not inspected, so any role is taken.
+ */
+export const shoonyaSitePage = {
+  connect: (page: Page): Locator => page.getByText(/connect your shoonya account/i).first(),
+};
+
+/**
  * VERIFIED against a real My Brokers (2) session on 2026-09-18, in both a logged-in
  * state (during market hours) and a logged-out state (outside the 08:15-15:40 IST
  * broker login window). Findings that shaped the design:
@@ -167,7 +175,7 @@ export const errorPatterns = {
   totpRejected:
     /invalid\s*(totp|otp)|totp.*(invalid|incorrect|expired)|otp.*(invalid|incorrect|expired)/i,
   credentialsRejected:
-    /invalid\s*(password|pin|mpin|credential|user)|incorrect\s*(password|pin|mpin)|blocked|locked|too many/i,
+    /invalid\s*(password|pin|mpin|credential|user)|(incorrect|wrong)\s*(password|pin|mpin)|blocked|locked|too many/i,
   loginWindowClosed:
     /only possible between|trading days|login.*(not allowed|window|timing)|allowed between|08:15|15:40/i,
 };
@@ -184,6 +192,7 @@ export const brokerNames = {
 export const dataBrokerKeys = {
   angelone: 'AngelOne',
   finvasia: 'Finvasia',
+  shoonyaPartner: 'ShoonyaPartner',
 };
 
 /**
@@ -268,6 +277,10 @@ export const strategyPage = {
 const SHEET_SAVE = /^(Setup|Update) Execution Settings$/;
 
 export const livePage = {
+  /** "Enter your telegram account": covers /live until the account has one linked (2026-12-28). */
+  telegramBox: (page: Page) => page.getByTestId('contact-verification-modal'),
+  telegramBoxClose: (page: Page) =>
+    page.getByTestId('contact-verification-modal').getByRole('button', { name: /^close$/i }),
   // "n/6 Strategy Deployed" until late October 2026; "Deployed Strategies" on 2026-11-02
   header: (page: Page): Locator =>
     page.getByText(/^(\d+\/\d+ Strategy Deployed|Deployed Strategies)$/).first(),

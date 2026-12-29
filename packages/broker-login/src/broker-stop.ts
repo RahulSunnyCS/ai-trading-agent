@@ -3,8 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { sendText } from '@trading/notify';
-import { type APIRequestContext, chromium } from 'playwright';
-import { type Book, type Broker, effectiveRow } from './automation-settings.js';
+import { type APIRequestContext, type Browser, chromium } from 'playwright';
+import { openAlgotest } from './algotest-session.js';
+import { type SiteRun, algotestSites } from './algotest-site.js';
+import { type Book, type Broker, type Row, effectiveRow } from './automation-settings.js';
 import {
   type BrokerStop,
   type Kept,
@@ -14,12 +16,9 @@ import {
   saved,
   stopExtra,
 } from './broker-stop-plan.js';
-import { normalizePhone, readTelegramConfig } from './config.js';
+import { readTelegramConfig } from './config.js';
 import { automationForSession, sessionFor } from './day-type.js';
 import { describe } from './diagnose.js';
-import { algotestLoginLocked } from './login-lock.js';
-import { ALGOTEST_BROKER_ID } from './monitor-plan.js';
-import { registerSecret } from './secrets.js';
 import { ALGOTEST_API, csrfToken } from './strategy-delete.js';
 import { istToday } from './strategy-plan.js';
 
@@ -36,9 +35,7 @@ import { istToday } from './strategy-plan.js';
  * --show only prints both brokers' stops as AlgoTest has them, whatever the settings say.
  */
 
-const VIEWPORT = { width: 1440, height: 900 };
-const LIMIT_MINUTES = 4;
-const BROKERS: Broker[] = ['finvasia', 'angelone'];
+const LIMIT_MINUTES = 7; // two sites, two logins
 const NAMES: Record<Broker, string> = { finvasia: 'Finvasia', angelone: 'Angel One' };
 const rupee = (n: number | null) => (n === null ? 'none' : `₹${n.toLocaleString('en-IN')}`);
 
@@ -50,7 +47,7 @@ function istMinutes(now: Date = new Date()): number {
 async function readStop(
   request: APIRequestContext,
   csrf: string,
-  broker: Broker,
+  brokerId: string,
 ): Promise<BrokerStop> {
   const response = await request.get(`${ALGOTEST_API}/brokers`, {
     headers: { 'X-CSRF-TOKEN-ACCESS': csrf },
@@ -58,7 +55,7 @@ async function readStop(
     timeout: 20_000,
   });
   if (!response.ok()) throw new Error(`AlgoTest /brokers answered ${response.status()}`);
-  return parseBrokerStop(await response.json(), ALGOTEST_BROKER_ID[broker]);
+  return parseBrokerStop(await response.json(), brokerId);
 }
 
 async function writeStop(
@@ -112,6 +109,64 @@ async function main(): Promise<number> {
   };
   const lines: string[] = [];
   let failed = false;
+  /** One site's stops under one login; false when one of them needs a look. */
+  const setStops = async (
+    browser: Browser,
+    { site }: SiteRun,
+    rows: Array<{ broker: Broker; brokerId: string; row: Row; mtmSl: number }>,
+  ): Promise<boolean> => {
+    let ok = true;
+    const { context, page } = await openAlgotest(browser, site, 'broker-stop');
+    const csrf = await csrfToken(context);
+    for (const { broker, brokerId: id, row, mtmSl } of rows) {
+      const name = NAMES[broker];
+      try {
+        if (values.show) {
+          const now = await readStop(context.request, csrf, id);
+          lines.push(`${name}: stop ${rupee(now.stopLoss)}, kept ${JSON.stringify(now.kept)}`);
+          continue;
+        }
+        // an export that cannot be read costs the extra, never the stop itself
+        const { extra, note } =
+          row.dirBoost && row.list !== 'none'
+            ? await extraFor(row.list).catch(() => ({
+                extra: 0,
+                note: 'export unreadable: Dir ×2 not added',
+              }))
+            : { extra: 0, note: '' };
+        const target = mtmSl + extra;
+        const want = `${rupee(target)}${extra ? ` (${rupee(mtmSl)} + ${rupee(extra)} for Dir ×2)` : ''}`;
+        const tail = note ? ` (${note})` : '';
+        const before = await readStop(context.request, csrf, id);
+        const decision = decide(before, target, istMinutes());
+        if (decision.kind === 'holds') {
+          lines.push(`✅ ${name}: stop ${want} already set${tail}`);
+        } else if (decision.kind === 'left') {
+          ok = false;
+          lines.push(
+            `⚠️ ${name}: stop is ${rupee(before.stopLoss)}, rule says ${want}: ${decision.why}${tail}`,
+          );
+        } else if (!apply) {
+          lines.push(`${name}: stop is ${rupee(before.stopLoss)}, would set ${want}${tail}`);
+        } else {
+          await writeStop(context.request, csrf, before.id, decision.body);
+          // the web app waits before it reads the setting back; look for a short while
+          let after = await readStop(context.request, csrf, id);
+          for (let i = 0; i < 5 && !saved(after, target, before); i++) {
+            await page.waitForTimeout(3_000);
+            after = await readStop(context.request, csrf, id);
+          }
+          if (!saved(after, target, before))
+            throw new Error(`saved ${want} but AlgoTest reads ${rupee(after.stopLoss)}`);
+          lines.push(`✅ ${name}: stop set to ${want}, was ${rupee(before.stopLoss)}${tail}`);
+        }
+      } catch (error) {
+        ok = false;
+        lines.push(`❌ ${name}: ${describe(error)}. Check the stop on ${site.url}/live`);
+      }
+    }
+    return ok;
+  };
   // The activation runs after this in the same job: a hung page must never use up its time.
   const watchdog = setTimeout(() => {
     setTimeout(() => process.exit(1), 20_000);
@@ -125,77 +180,31 @@ async function main(): Promise<number> {
       console.log('ALGOTEST_DEPLOY is not "on": no stop set (dry run without --apply)');
       return 0;
     }
-    const automation = await automationForSession(sessionFor(false));
-    const wanted = BROKERS.flatMap((broker) => {
-      const row = effectiveRow(automation, 'algotest', broker);
-      return row.mtmSl === null && !values.show ? [] : [{ broker, row, mtmSl: row.mtmSl ?? 0 }];
+    const session = sessionFor(false);
+    const automation = await automationForSession(session);
+    const wanted = algotestSites(automation, session).flatMap((run) => {
+      const rows = run.site.brokers.flatMap((broker) => {
+        const row = effectiveRow(run.automation, 'algotest', broker);
+        const brokerId = run.site.brokerId[broker] ?? '';
+        if (row.mtmSl === null && !values.show) return [];
+        return [{ broker, brokerId, row, mtmSl: row.mtmSl ?? 0 }];
+      });
+      return rows.length ? [{ run, rows }] : [];
     });
     if (!wanted.length) {
       console.log('no AlgoTest row in Settings › Automation has an MTM SL: nothing to do');
       return 0;
     }
-    const phone = process.env.ALGOTEST_PHONE?.trim();
-    const password = process.env.ALGOTEST_PASSWORD?.trim();
-    if (!phone || !password)
-      throw new Error('ALGOTEST_PHONE / ALGOTEST_PASSWORD missing from .env');
-    registerSecret(password);
-
     const browser = await chromium.launch({ headless: !values.headed });
     try {
-      const context = await browser.newContext({
-        viewport: VIEWPORT,
-        locale: 'en-IN',
-        timezoneId: 'Asia/Kolkata',
-      });
-      const page = await context.newPage();
-      page.setDefaultTimeout(20_000);
-      await algotestLoginLocked(page, { phone: normalizePhone(phone), password }, 'broker-stop');
-      const csrf = await csrfToken(context);
-      for (const { broker, row, mtmSl } of wanted) {
-        const name = NAMES[broker];
+      for (const { run, rows } of wanted) {
         try {
-          if (values.show) {
-            const now = await readStop(context.request, csrf, broker);
-            lines.push(`${name}: stop ${rupee(now.stopLoss)}, kept ${JSON.stringify(now.kept)}`);
-            continue;
-          }
-          // an export that cannot be read costs the extra, never the stop itself
-          const { extra, note } =
-            row.dirBoost && row.list !== 'none'
-              ? await extraFor(row.list).catch(() => ({
-                  extra: 0,
-                  note: 'export unreadable: Dir ×2 not added',
-                }))
-              : { extra: 0, note: '' };
-          const target = mtmSl + extra;
-          const want = `${rupee(target)}${extra ? ` (${rupee(mtmSl)} + ${rupee(extra)} for Dir ×2)` : ''}`;
-          const tail = note ? ` (${note})` : '';
-          const before = await readStop(context.request, csrf, broker);
-          const decision = decide(before, target, istMinutes());
-          if (decision.kind === 'holds') {
-            lines.push(`✅ ${name}: stop ${want} already set${tail}`);
-          } else if (decision.kind === 'left') {
-            failed = true;
-            lines.push(
-              `⚠️ ${name}: stop is ${rupee(before.stopLoss)}, rule says ${want}: ${decision.why}${tail}`,
-            );
-          } else if (!apply) {
-            lines.push(`${name}: stop is ${rupee(before.stopLoss)}, would set ${want}${tail}`);
-          } else {
-            await writeStop(context.request, csrf, before.id, decision.body);
-            // the web app waits before it reads the setting back; look for a short while
-            let after = await readStop(context.request, csrf, broker);
-            for (let i = 0; i < 5 && !saved(after, target, before); i++) {
-              await page.waitForTimeout(3_000);
-              after = await readStop(context.request, csrf, broker);
-            }
-            if (!saved(after, target, before))
-              throw new Error(`saved ${want} but AlgoTest reads ${rupee(after.stopLoss)}`);
-            lines.push(`✅ ${name}: stop set to ${want}, was ${rupee(before.stopLoss)}${tail}`);
-          }
+          if (!(await setStops(browser, run, rows))) failed = true;
         } catch (error) {
-          failed = true;
-          lines.push(`❌ ${name}: ${describe(error)}. Check the stop on /live`);
+          failed = true; // this site's login: the other site's stop is still set
+          lines.push(
+            `❌ ${rows.map((r) => NAMES[r.broker]).join(', ')}: ${describe(error)}. Check the stop on ${run.site.url}/live`,
+          );
         }
       }
     } finally {

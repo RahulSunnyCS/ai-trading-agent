@@ -45,7 +45,7 @@ export interface LoginResult {
  * GitHub would only count toward a lockout, so such a failure is never handed to the backup.
  */
 export const REFUSED =
-  /wrong password|invalid (pin|mpin|password|input|credentials|totp|otp)|incorrect (pin|password|otp)|check credentials|locked|blocked/i;
+  /wrong (pin|mpin|password)|invalid (user|pin|mpin|password|input|credentials|totp|otp)|incorrect (pin|mpin|password|otp)|check credentials|locked|blocked|too many|refused the login|login held/i;
 
 function failedElsewhereFixable(r: BrokerResult | null): boolean {
   return r !== null && r.status === 'FAIL' && !REFUSED.test(r.detail);
@@ -77,14 +77,15 @@ export function fallback(env: LoginEnv, r: LoginResult | null): Fallback | null 
     shoonya = askedShoonya;
   } else {
     if (askedAlgotest) {
-      if (r.fatal && !REFUSED.test(r.fatal) && !(r.algotest ?? []).length) {
-        algotest = env.ONLY ? [env.ONLY] : [...BROKERS];
-      } else {
-        for (const b of r.algotest ?? []) {
-          if (!failedElsewhereFixable(b)) continue;
-          const key = /angel/i.test(b.name) ? 'angelone' : 'finvasia';
-          algotest.push(key);
-        }
+      const reported = r.algotest ?? [];
+      const has = (key: string) =>
+        reported.some((b) => (/angel/i.test(b.name) ? 'angelone' : 'finvasia') === key);
+      // a fatal on one AlgoTest site leaves that site's broker with no line; the other has its own
+      if (r.fatal && !REFUSED.test(r.fatal))
+        algotest = (env.ONLY ? [env.ONLY] : [...BROKERS]).filter((b) => !has(b));
+      for (const b of reported) {
+        if (!failedElsewhereFixable(b)) continue;
+        algotest.push(/angel/i.test(b.name) ? 'angelone' : 'finvasia');
       }
     }
     angel = askedAngel && failedElsewhereFixable(r.quantiply);

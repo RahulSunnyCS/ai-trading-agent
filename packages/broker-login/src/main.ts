@@ -1,7 +1,10 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { istTimestamp, sendText } from '@trading/notify';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
+import { marketHours, openAlgotest } from './algotest-session.js';
+import { SHOONYA_SITE, onShoonyaSite } from './algotest-site.js';
 import {
+  BASE_URL,
   algotestLogin,
   classifyError,
   openMyBrokers,
@@ -10,7 +13,7 @@ import {
   waitForState,
 } from './algotest.js';
 import { angelone } from './brokers/angelone.js';
-import { finvasia } from './brokers/finvasia.js';
+import { finvasia, finvasiaOnShoonyaSite } from './brokers/finvasia.js';
 import {
   type Broker,
   BrokerLoginError,
@@ -19,7 +22,9 @@ import {
   isRetryable,
 } from './brokers/types.js';
 import { type Config, loadConfig, readTelegramConfig } from './config.js';
+import { parseLive } from './deploy-plan.js';
 import { ARTIFACTS_DIR, describe, dumpHtml, safeScreenshot } from './diagnose.js';
+import { openLive } from './live-ready.js';
 import { formatReport } from './notify.js';
 import { installOverlayHandlers } from './overlays.js';
 import { QUANTIPLY_SITES } from './quantiply-rules.js';
@@ -32,7 +37,8 @@ import {
   istMinutesNow,
   quantiplyOrder,
 } from './run-plan.js';
-import { brokerPage } from './selectors.js';
+import { brokerPage, livePage } from './selectors.js';
+import { istToday } from './strategy-plan.js';
 import { waitForNextWindow } from './totp.js';
 
 const ALL_BROKERS: Broker[] = [angelone, finvasia];
@@ -82,7 +88,12 @@ async function lookForRejection(page: Page, broker: Broker): Promise<string> {
   return '';
 }
 
-async function attemptBroker(page: Page, broker: Broker, config: Config): Promise<BrokerResult> {
+async function attemptBroker(
+  page: Page,
+  broker: Broker,
+  config: Config,
+  base: string = BASE_URL,
+): Promise<BrokerResult> {
   const started = Date.now();
   const result = (status: BrokerResult['status'], detail: string): BrokerResult => ({
     name: broker.name,
@@ -121,7 +132,7 @@ async function attemptBroker(page: Page, broker: Broker, config: Config): Promis
       const rejection = await lookForRejection(page, broker);
       if (rejection) throw new BrokerLoginError(rejection, classifyError(rejection));
 
-      const state = await waitForState(page, broker, 'logged_in');
+      const state = await waitForState(page, broker, 'logged_in', 40_000, base);
       if (state === 'logged_in') {
         const seconds = Math.round((Date.now() - started) / 1000);
         return result('OK', `logged in (${seconds}s)`);
@@ -148,10 +159,65 @@ async function attemptBroker(page: Page, broker: Broker, config: Config): Promis
     if (attempt === MAX_ATTEMPTS || !isRetryable(kind)) break;
 
     if (kind === 'TOTP_REJECTED') await waitForNextWindow();
-    await openMyBrokers(page).catch(() => undefined);
+    await openMyBrokers(page, base).catch(() => undefined);
   }
 
   return result('FAIL', lastDetail);
+}
+
+/** The brokers this run was asked for (`ONLY`). */
+function askedBrokers(config: Config): Broker[] {
+  const brokers = config.only ? ALL_BROKERS.filter((b) => b.key === config.only) : ALL_BROKERS;
+  if (brokers.length === 0) {
+    throw new Error(`ONLY=${config.only} matched no broker (expected: angelone, finvasia)`);
+  }
+  return brokers;
+}
+
+const shoonyaMoved = () => onShoonyaSite({ day: istToday() });
+
+/** Those that log in on algotest.in; Finvasia is on Shoonya's own AlgoTest site once moved. */
+const mainSiteBrokers = (config: Config): Broker[] =>
+  askedBrokers(config).filter((b) => !(b.key === 'finvasia' && shoonyaMoved()));
+
+/** /live's "Broker Login n/m" on Shoonya's site: is its one broker logged in? null = not shown. */
+async function shoonyaBrokerLoggedIn(page: Page): Promise<boolean | null> {
+  await openLive(page, `${SHOONYA_SITE.url}/live`);
+  await livePage.brokerCountLoaded(page, 20_000).catch(() => undefined);
+  const live = parseLive(await page.evaluate(() => document.body.innerText));
+  if (live.brokersLoggedIn === null || live.brokersTotal === 0) return null;
+  return live.brokersLoggedIn > 0;
+}
+
+/**
+ * The day's Shoonya login on shoonya.algotest.in (2026-12-28). Signing in there is itself a Shoonya
+ * login, so it is made afresh every morning (a run in market hours uses the kept session while it
+ * still works); /live then says whether the broker is ready to trade.
+ * If not, its own Login button is used, as on algotest.in. Never throws: its own report line.
+ */
+async function runShoonyaSite(browser: Browser, config: Config): Promise<BrokerResult> {
+  const name = finvasiaOnShoonyaSite.name;
+  const started = Date.now();
+  let context: BrowserContext | undefined;
+  try {
+    const opened = await openAlgotest(browser, SHOONYA_SITE, 'broker-login', {
+      // run again while the market is open: the session AlgoTest may be trading through comes first
+      fresh: !marketHours(),
+      duringMarket: true,
+    });
+    context = opened.context;
+    installOverlayHandlers(context);
+    if (await shoonyaBrokerLoggedIn(opened.page)) {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      return { name, status: 'OK', detail: `logged in on shoonya.algotest.in (${seconds}s)` };
+    }
+    await openMyBrokers(opened.page, SHOONYA_SITE.url);
+    return await attemptBroker(opened.page, finvasiaOnShoonyaSite, config, SHOONYA_SITE.url);
+  } catch (error) {
+    return { name, status: 'FAIL', detail: `shoonya.algotest.in: ${describe(error)}` };
+  } finally {
+    await context?.close().catch(() => undefined);
+  }
 }
 
 /** The AlgoTest broker logins, in a context of their own (traced only with TRACE=1). */
@@ -181,6 +247,7 @@ async function runAlgotest(
 }
 
 async function run(config: Config, context: BrowserContext): Promise<BrokerResult[]> {
+  const brokers = mainSiteBrokers(config);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
 
@@ -189,12 +256,6 @@ async function run(config: Config, context: BrowserContext): Promise<BrokerResul
 
   await openMyBrokers(page);
   console.log('My Brokers tab open');
-
-  const brokers = config.only ? ALL_BROKERS.filter((b) => b.key === config.only) : ALL_BROKERS;
-
-  if (brokers.length === 0) {
-    throw new Error(`ONLY=${config.only} matched no broker (expected: angelone, finvasia)`);
-  }
 
   const results: BrokerResult[] = [];
   for (const broker of brokers) {
@@ -260,7 +321,13 @@ async function main(): Promise<number> {
         await waitForLoginWindow(config);
         browser ??= await launch();
         algotestStarted = true;
-        results = await runAlgotest(browser, config, tracing);
+        // Two AlgoTest accounts since 2026-12-28: one failing never keeps the other from logging in.
+        try {
+          if (mainSiteBrokers(config).length) results = await runAlgotest(browser, config, tracing);
+        } finally {
+          if (askedBrokers(config).length > mainSiteBrokers(config).length)
+            results = [...(results ?? []), await runShoonyaSite(browser, config)];
+        }
       }
     } catch (error) {
       fatal = describe(error);

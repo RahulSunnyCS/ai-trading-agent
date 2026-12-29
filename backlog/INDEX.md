@@ -3,7 +3,7 @@
 Rules and workflow: [README.md](README.md). New item: copy [_TEMPLATE.md](_TEMPLATE.md).
 Committed work lives in [`../TODO.md`](../TODO.md).
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Open
 
@@ -98,11 +98,13 @@ Sorted by priority (P0 first), then ID.
 | [BL-202](BL-202-buy-sweep-at-slippage.md) | Buy-only sweep scored at 1 % slippage after brokerage: BL-104's Buy axes widened (premium to ₹100 / ₹300, 5-min window, SL 15–50 %, target 200 %, percent trail, no day stop) at one slot per band, then the axes BL-104 never moved (exit time, gap, valid-until, stop on close, one re-entry, peak trail), then when to take a Buy (expiry day, VIX band, gap open, weekday, the ranking's top N) against every day and never; fit 2024-10 → 2025-10-08, test after | P2 | Ready (Phase 0 written and answered: 1 % slippage, the split, the full 82k grid on three workers at night; nothing run) | research | options |
 | [BL-206](BL-206-dir-exits-scale-out.md) | Directional exits, wide: per-leg targets, profit lock and trail, and a two-lot scale-out, on the Dir settings Adaptive picks, at 0.5 % slippage (BL-105 killed the one-lot profit rules; the scale-out, leg targets, T1's settings and slippage are new) | P2 | Planned | research | options |
 | [BL-219](BL-219-gold-dir-forward-paper-test.md) | Forward paper test of GOLDM Dir in the expiry week: nightly journal over six gold expiries, 18:00 spread snapshot | P2 | In progress; built, waits for the merges and a scheduler restart (first session 2026-11-23) | research | options / trading-data |
-| [BL-234](BL-234-scheduler-pipelines.md) | Scheduler pipelines: merge the clock-chained jobs (53 → about 18–20) into ordered chains with per-step failure policy and resume; the morning login chain last | P2 | In progress; Phases 1-3 built (53 → 34 jobs, counting BL-242's silver job), Phase 2b and 4 next | improvement | scheduler |
+| [BL-234](BL-234-scheduler-pipelines.md) | Scheduler pipelines: merge the clock-chained jobs (53 → about 18–20) into ordered chains with per-step failure policy and resume; the morning login chain last | P2 | In progress; Phases 1-3 live (53 → 34 jobs, counting BL-242's silver job), 3b (evening gaps, deadlines) built, Phase 2b and 4 next | improvement | scheduler |
 | [BL-235](BL-235-sensex-widesl-otm1.md) | SENSEX Widesl: move from OTM2 to OTM1 (whole S_wide family, fit year then test year) | Done, killed: OTM1 − OTM2 +₹10.9 [−12.8, +33.5] a lot-day in the fit year and −₹20.5 [−35.3, −4.7] in the test year with a deeper drawdown (₹3,000 stop variant −₹25.7 [−47.3, −3.6]); after charges and 0.5% slippage; Adaptive with OTM1 added beside OTM2 (Core list C) also killed: −₹52.7 [−111.7, +3.8] and −₹5.3 [−31.2, +20.7] a lot-day, drawdown deeper in part 2 | 2026-11-19 |
 | [BL-220](BL-220-friday-size-down.md) | Friday size-down: trade fewer Adaptive picks on Fridays (drop the lowest pick, skip, or no starts from 13:00), tested on NIFTY 2022–24 and 20 forward Fridays, not the days that suggested it | P2 | In progress; Phase 1 passed narrowly (NIFTY 2022–24: Friday ₹81 vs ₹192, p 0.012); A2 on 2021–24 NIFTY T1: R1 and R2 pass, R3 fails; Phase 2 waits for 20 Fridays (~2 Apr 2027) | research | options |
 | [BL-227](BL-227-options-overlay-backtest.md) | Options overlay backtest: run a Momentum strategy's picks as bought stock options from the dashboard, calls and puts (downward momentum, market switch); book vs shares, minimum capital, winners, trades | P2 | In progress (page built; daily data refresh open) | feature | momentum / options / dashboard |
 | [BL-230](BL-230-options-overlay-rescore.md) | Re-score the options-overlay record after the PR #450–#454 review fixes: BL-226 with the ban rule, BL-228's registered extras, BL-229 round 1 on the fixed engine, BL-227's parity figure | P2 | Planned | research | momentum / options |
+| [BL-261](BL-261-angel-one-login-missed-activation.md) | AlgoTest: an Angel One login that does not stick leaves its list unactivated (17 Dec: Core not deployed by the morning jobs) | P2 | Idea | bug | broker-login |
+| [BL-262](BL-262-external-ssd-nearly-full.md) | External SSD nearly full (2.4 GB free on 17 Dec): jobs fail with "no space left on device" | P2 | Idea | chore | infra |
 | [BL-007](BL-007-momentum-ui-polish.md) | Momentum UI polish from the 2026-10-04 review | P3 | Planned | improvement | dashboard |
 | [BL-023](BL-023-personalities-over-history.md) | Personalities as strategy-plus-filters over historical data | P3 | Idea | research | options |
 | [BL-028](BL-028-month-3-workbench-decision.md) | Month-3 decision: is the workbench worth offering beyond friends? | P3 | Planned | research | cross-cutting |
@@ -120,6 +122,7 @@ Sorted by priority (P0 first), then ID.
 
 | ID | Title | Outcome | Closed |
 |---|---|---|---|
+| [BL-263](BL-263-close-one-widesl-on-early-decay.md) | Close one Widesl early once 60 / 75% of the day's expected ATM straddle decay has happened before 12:00, with a profit condition (none / ₹500 / ₹2,000) | Done, killed: the variant chosen on learning (75%, no condition) is +₹4 a day [−45, +58] on T1's test half, 32 fired days, drawdown 5% deeper | 2026-12-29 |
 | [BL-248](BL-248-itm2-widesl-in-t1-pool.md) | ITM2 Widesl added to the T1 ranking pool | Done: **no gain**, −₹121 a day [−216, −31] after 0.5% slippage and brokerage, in-sample (455 sessions); not added | 2026-12-01 |
 | [BL-245](BL-245-same-kind-start-gap.md) | A minimum start-time gap (15 / 30 minutes) between Adaptive picks of the same kind | Done, killed: on Tuned Adaptive the gap earns less (−₹175 [−333, −8] and −₹174 [−304, −46] a lot-day on changed days) and the worst drawdown is 15 % / 25 % deeper; Core's drawdown is shallower but it earns 18–22 % less; no better than swapping the same picks at random | 2026-11-26 |
 | [BL-246](BL-246-momentum-trade-day-recheck.md) | Momentum: re-check last Friday's buys and sells on Thursday's data before trading them | Done: killed — median window CAGR −0.1 pts against the headline as it is (46% of windows better), drawdown 0.7 pts shallower; as followed −1.7 pts | 2026-11-27 |

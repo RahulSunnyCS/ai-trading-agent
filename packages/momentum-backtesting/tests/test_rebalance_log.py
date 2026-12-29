@@ -444,3 +444,20 @@ def test_a_lots_buys_and_sells_of_one_stock_in_a_week_show_as_one_net_line():
     ]
     assert week["lines"][0]["value"] == 6 * 1800 - 2 * 1790
     assert week["bought"] == 6 * 1800 - 2 * 1790 and week["sold"] == 0
+
+
+def test_a_morning_trade_belongs_to_the_week_whose_orders_it_came_from(monkeypatch):
+    """Orders are made in the morning from the week of 1 Jan 2027, on the Thursday before a holiday
+    Friday; the weeks before it kept 14:00."""
+    from datetime import date
+
+    from momentum_backtesting import holdings_store
+
+    monkeypatch.setattr(holdings_store, "_holidays", lambda root: frozenset({date(2027, 3, 26)}))
+    of = rl._friday_of
+    assert of("2026-12-18", "10:00:00") == "2026-12-11"
+    assert of("2026-12-18", "15:00:00") == "2026-12-18"
+    assert of("2027-01-01", "09:50:00") == "2027-01-01"
+    assert of("2026-12-31", "15:00:00") == "2026-12-25"
+    assert of("2027-03-25", "09:50:00") == "2027-03-26"  # Good Friday is shut
+    assert of("2027-03-24", "09:50:00") == "2027-03-19"

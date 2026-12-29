@@ -39,9 +39,14 @@ export interface ChainOptions {
    * Takes a step's group when the chain gets to it, and holds it until a step that does not use it runs. Resolves with why it could
    * not (another job holds it past the wait), or null.
    */
-  acquire?: ((group: string) => Promise<string | null>) | undefined;
+  acquire?: ((group: string, waitMinutes?: number) => Promise<string | null>) | undefined;
   /** Lets a group go when the step about to run does not use it, so another job need not wait for the chain's end. */
   release?: ((group: string) => void) | undefined;
+  /**
+   * The IST day the run is for (its slot's): `notBefore` and `notAfter` are times of that day, so a
+   * chain still going after midnight does not wait for them again. Today when omitted.
+   */
+  day?: string | undefined;
 }
 
 export interface ChainResult {
@@ -70,12 +75,15 @@ export async function runChain(
   const sleep = ctx.sleep ?? defaultSleep;
   const log = (text: string) => writeSync(logFd, `${text}\n`);
   const prior = options.prior ?? new Map<string, StepRow>();
+  const day = options.day ?? istDay(now());
   const fromIndex = options.from ? chain.findIndex((s) => s.id === options.from) : -1;
 
   // A step that was running when the last run was cut off may have done its work (a login sent, an
   // algo enabled): resuming never repeats it unasked. `--from <step>` runs it, `--from <next>` skips it.
+  // A step marked `repeatAfterCut` is safe to do twice, so it simply runs again.
   for (const [i, step] of chain.entries()) {
     if (fromIndex >= 0 && i <= fromIndex) continue; // `--from` runs its own step on purpose
+    if (step.repeatAfterCut) continue;
     const before = prior.get(step.id);
     if (before && (before.status === 'running' || before.status === 'unknown')) {
       const error = `${step.id} was running when run ${before.run_id} was cut off, so it may already have done its work. Check by hand, then run again with --from ${step.id} (run it) or --from <the step after> (skip it)`;
@@ -139,7 +147,7 @@ export async function runChain(
       log(`· ${step.id}: passed in run ${before.carried_from ?? before.run_id}, not run again`);
       continue;
     }
-    if (endedBy) {
+    if (endedBy && !step.evenIfEnded) {
       const reason = `not run: ${endedBy} failed and ends the chain`;
       history.recordStep(runId, step.id, 'skipped', now(), reason);
       state.set(step.id, 'skipped');
@@ -174,7 +182,7 @@ export async function runChain(
     }
 
     // started too late to be worth running (a laptop that slept through it): not a failure
-    if (step.notAfter && now().getTime() > istAt(istDay(now()), step.notAfter).getTime()) {
+    if (step.notAfter && now().getTime() > istAt(day, step.notAfter).getTime()) {
       const reason = `too late: ${step.notAfter} IST has passed`;
       history.recordStep(runId, step.id, 'late', now(), reason);
       state.set(step.id, 'held');
@@ -185,7 +193,7 @@ export async function runChain(
 
     // about to run: let go of the groups this step does not use (another job may take them while it runs)
     for (const group of [...holding]) {
-      if (group !== step.group) {
+      if (group !== step.group && !step.keepsGroups) {
         holding.delete(group);
         options.release?.(group);
         log(`· ${group} group let go: ${step.id} does not use it`);
@@ -193,7 +201,7 @@ export async function runChain(
     }
 
     if (step.notBefore) {
-      const wait = istAt(istDay(now()), step.notBefore).getTime() - now().getTime();
+      const wait = istAt(day, step.notBefore).getTime() - now().getTime();
       if (wait > 0) {
         log(`· ${step.id}: waiting for ${step.notBefore} IST`);
         await sleep(wait);
@@ -201,7 +209,10 @@ export async function runChain(
     }
 
     const rowId = history.startStep(runId, step.id, now());
-    const blocked = step.group && options.acquire ? await options.acquire(step.group) : null;
+    const blocked =
+      step.group && options.acquire
+        ? await options.acquire(step.group, step.groupWaitMinutes)
+        : null;
     if (step.group && !blocked) holding.add(step.group);
     if (blocked) {
       history.finishStep(rowId, 'failed', 1, 0, now(), blocked);
