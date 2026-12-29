@@ -17,8 +17,8 @@ import {
   parsePart,
   partEnv,
   runLimitMinutes,
-  wholeLoginHandedOver,
   secretsReminder,
+  wholeLoginHandedOver,
 } from './local-login-plan.js';
 
 const settings = (change: (s: typeof DEFAULT_AUTOMATION) => void) => {

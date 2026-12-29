@@ -29,8 +29,8 @@ import {
   parsePart,
   partEnv,
   runLimitMinutes,
-  wholeLoginHandedOver,
   secretsReminder,
+  wholeLoginHandedOver,
 } from './local-login-plan.js';
 import { registerSecret } from './secrets.js';
 import { istToday } from './strategy-plan.js';
