@@ -143,6 +143,8 @@ interface LocalLogin {
     quantiplyShoonya: { name: string; status: string; detail: string } | null;
     fatal: string | null;
   } | null;
+  /** BL-234 Phase 4: each `morning-open` login step's own outcome; the fields above are them combined */
+  parts?: Record<string, Omit<LocalLogin, 'parts' | 'kite'>>;
   /** Kite's unattended login on every trading day (owner, 2026-10-28; daily from 2026-11-06) */
   kite?: { name: string; status: string; detail: string };
 }
@@ -169,17 +171,21 @@ export function localLoginCheck(local: LocalLogin | null): Check | null {
   if (local.ok && local.github)
     return { ok: true, label, detail: `logged in by GitHub's backup → ${local.github}` };
   if (local.ok) return { ok: true, label, detail: 'logged in on the Mac' };
-  if (local.fallback) return null;
-  const r = local.result;
-  const failed = r
-    ? [...(r.algotest ?? []), r.quantiply, r.quantiplyShoonya]
-        .filter((x) => x && x.status === 'FAIL')
-        .map((x) => `${x?.name}: ${x?.detail}`)
-    : [];
+  // One part handed to GitHub says nothing of the other: a part that failed and was not handed over
+  // (a refusal) is the answer, whatever GitHub's run came to.
+  const bodies = local.parts ? Object.values(local.parts) : [local];
+  const refused = bodies.filter((b) => !b.ok && !b.fallback);
+  if (refused.length === 0) return null;
+  const failed = refused.flatMap((b) =>
+    [...(b.result?.algotest ?? []), b.result?.quantiply, b.result?.quantiplyShoonya]
+      .filter((x) => x && x.status === 'FAIL')
+      .map((x) => `${x?.name}: ${x?.detail}`),
+  );
+  const fatal = refused.find((b) => b.result?.fatal)?.result?.fatal;
   return {
     ok: false,
     label,
-    detail: `failed on the Mac, not handed to GitHub (a refusal): ${failed.join('; ') || r?.fatal || 'see the login report'}`,
+    detail: `failed on the Mac, not handed to GitHub (a refusal): ${failed.join('; ') || fatal || 'see the login report'}`,
   };
 }
 
@@ -453,7 +459,7 @@ export function morningSummary(sink?: AlertSink, system: SystemChecks = systemCh
     const { text } = formatSummary(istDay(ctx.now()), checks);
     ctx.log(text);
     // BL-173 (owner, 2026-10-28): only when something needs a look (a failed check, or a pause
-    // that makes the day quiet on purpose); on a clean day the 08:10 message is the confirmation.
+    // that makes the day quiet on purpose); on a clean day the `morning-open` message is the confirmation.
     const worth = checks.some((c) => !c.ok) || pauseChecks(ctx).length > 0;
     if (!worth) {
       ctx.log('every check passed: no message (BL-173)');

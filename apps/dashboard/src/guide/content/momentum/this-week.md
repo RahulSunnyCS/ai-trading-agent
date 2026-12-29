@@ -70,7 +70,7 @@ you. **Make orders now** makes the orders at any time. Nothing here places an or
   `SGB`) are options margin: they are always left out, marked *options margin*, and no rule
   changes that. Free cash is Kite's cash after margins, without the margin your pledged holdings
   give, so the orders never spend the options margin. Kite needs a login each day it is read: log in on [Broker logins](app:/brokerLogins)
-  before 10:00 on Friday when the 08:02 morning login did not do it.
+  before 10:00 on Friday when the morning login did not do it.
 - **Lot by lot** (a strategy with a sleeve for every Friday, followed with your Kite money: you buy
   about ₹50,000 a week, one **lot** per sleeve, each rebalanced on its own calendar). Your orders
   then plans every lot on its own, and the table adds a *Lot* tag to each order. **Lot 1** is the

@@ -27,7 +27,7 @@ import { istToday } from './strategy-plan.js';
  * Automation gets that broker-level stop before the market opens, and it is read back. AlgoTest's
  * stop covers the broker's whole MTM, the owner's own strategies included, and must be set again
  * each day. Only the stop loss changes. After 09:15 nothing is written. Scheduler: the first step of
- * `algotest-activate` (08:11).
+ * `morning-open` chain's `algotest-stop`, before `algotest-activate`.
  *
  *   tsx src/broker-stop.ts [--apply] [--soft-fail] [--headed]
  *

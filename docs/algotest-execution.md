@@ -307,7 +307,7 @@ Each broker's card opens its "Broker Settings": Stop Loss, Target Profit, a trai
 | `GET /brokers` | each entry's `v2_settings.non_signal_settings.state`: `config` (`StopLoss`, `Target`, `OverallTrailSL`, `LockAndTrail`), `is_active`, `display_sl_value` |
 | `PUT /update-broker-settings/v2/<broker _id>?is_signal=false` | body: the four `config` fields; a null clears one |
 
-`src/broker-stop.ts` (first step of `algotest-activate`) uses both. Not yet seen: a save made by the
+`src/broker-stop.ts` (the `morning-open` chain's `algotest-stop` step) uses both. Not yet seen: a save made by the
 tool, the stored sign of `StopLoss`, and whether yesterday's setting reads inactive next morning.
 
 **Shoonya's own site (2026-12-28).** `shoonya.algotest.in` is the same web app and API host

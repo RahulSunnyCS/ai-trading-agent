@@ -29,7 +29,7 @@ export interface Row {
   dirBoost: boolean;
   /**
    * The account's book stop in rupees, null = leave it: Quantiply's clientwise MTM SL (BL-172,
-   * kept by the 08:10 job) or AlgoTest's broker stop (broker-stop.ts, set before the open)
+   * kept by the morning switch-on) or AlgoTest's broker stop (broker-stop.ts, set before the open)
    */
   mtmSl: number | null;
 }
