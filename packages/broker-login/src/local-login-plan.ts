@@ -45,7 +45,7 @@ export interface LoginResult {
  * GitHub would only count toward a lockout, so such a failure is never handed to the backup.
  */
 export const REFUSED =
-  /wrong password|invalid (pin|mpin|password|input|credentials|totp|otp)|incorrect (pin|password|otp)|check credentials|locked|blocked/i;
+  /wrong (pin|mpin|password)|invalid (user|pin|mpin|password|input|credentials|totp|otp)|incorrect (pin|mpin|password|otp)|check credentials|locked|blocked|too many|refused the login|login held/i;
 
 function failedElsewhereFixable(r: BrokerResult | null): boolean {
   return r !== null && r.status === 'FAIL' && !REFUSED.test(r.detail);
@@ -77,14 +77,15 @@ export function fallback(env: LoginEnv, r: LoginResult | null): Fallback | null 
     shoonya = askedShoonya;
   } else {
     if (askedAlgotest) {
-      if (r.fatal && !REFUSED.test(r.fatal) && !(r.algotest ?? []).length) {
-        algotest = env.ONLY ? [env.ONLY] : [...BROKERS];
-      } else {
-        for (const b of r.algotest ?? []) {
-          if (!failedElsewhereFixable(b)) continue;
-          const key = /angel/i.test(b.name) ? 'angelone' : 'finvasia';
-          algotest.push(key);
-        }
+      const reported = r.algotest ?? [];
+      const has = (key: string) =>
+        reported.some((b) => (/angel/i.test(b.name) ? 'angelone' : 'finvasia') === key);
+      // a fatal on one AlgoTest site leaves that site's broker with no line; the other has its own
+      if (r.fatal && !REFUSED.test(r.fatal))
+        algotest = (env.ONLY ? [env.ONLY] : [...BROKERS]).filter((b) => !has(b));
+      for (const b of reported) {
+        if (!failedElsewhereFixable(b)) continue;
+        algotest.push(/angel/i.test(b.name) ? 'angelone' : 'finvasia');
       }
     }
     angel = askedAngel && failedElsewhereFixable(r.quantiply);
@@ -125,6 +126,24 @@ export function parsePart(value: string | undefined): LoginPart {
   if (value === undefined) return 'all';
   if (value === 'quantiply' || value === 'algotest' || value === 'all') return value;
   throw new Error(`--part ${value}: expected quantiply, algotest or all`);
+}
+
+/**
+ * How long `main.ts` may run for a part before `local-login.ts` ends it, hands what is left to GitHub
+ * and writes the status file. The scheduler's step timeouts are longer (`morning-open` in jobs.ts; a
+ * test there pins it): a step killed first would leave no hand-over, no status and no LOCAL_LOGIN_DONE.
+ */
+export function runLimitMinutes(part: LoginPart): number {
+  return { quantiply: 12, algotest: 25, all: 40 }[part];
+}
+
+/** The parts to keep once `part` ran: a whole login (`all`) replaces the morning's split parts. */
+export function nextParts(
+  before: Record<string, PartBody> | undefined,
+  part: LoginPart,
+  body: PartBody,
+): Record<string, PartBody> {
+  return part === 'all' ? { all: body } : { ...(before ?? {}), [part]: body };
 }
 
 /** What `main.ts` gets for one part, or null when the settings ask nothing of that part. */
@@ -172,7 +191,7 @@ export function combineParts(parts: Record<string, PartBody>): PartBody {
     ...(fallbacks.length
       ? {
           fallback: {
-            parts: fallbacks.flatMap((f) => f.parts),
+            parts: [...new Set(fallbacks.flatMap((f) => f.parts))],
             url: fallbacks.find((f) => f.url)?.url ?? null,
           },
         }

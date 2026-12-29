@@ -318,6 +318,67 @@ def _summary(b: _Book, day: date, line: dict) -> None:
             o.direction = "short" if o.position < 0 else "long"
 
 
+def _apply(b: _Book, day: date, line: dict) -> None:
+    """One note line into the book: its fills (or summary), then its charges."""
+    if line.get("status") != "note":
+        return
+    if line.get("trades_check") not in READ:
+        if line.get("trades"):
+            b.expire(day, account=(line["broker"], line["account"]))
+        return
+    if line.get("trades_check") == "summary":
+        _summary(b, day, line)
+    else:
+        for f in sorted(line.get("trades") or [], key=lambda t: t.get("time") or ""):
+            b.add(day, line, _contract(f), f)
+    b.share_charges(line)
+
+
+def carry(book: Book, *, account: str | None = None) -> dict[date, Decimal]:
+    """Premium that sits in open positions, by day (BL-251): what to take off a day's note net.
+
+    A note pays in the cash of every fill, so a short sold at 15:29 and held overnight shows as
+    profit on the day it was sold. A day's realised figure is the note's net minus the change in
+    the net cash of the positions still open at the day's end: the premium of a position opened
+    or added to is held back that day, and released on the day the position goes flat or its
+    contract expires (a negative amount on the expiry day, or the next row of the account when
+    that day has none). A position whose note did not read (`unresolved`) is left out of the
+    change, so it moves nothing. Over the whole store the amounts add up to minus the cash of
+    the positions still open."""
+    b = _Book()
+    out: dict[date, Decimal] = {}
+    days = list(book.days)
+
+    def row(d: date) -> date | None:
+        return next((x for x in days if x >= d), None)
+
+    def held() -> Decimal:
+        return sum((o.cash for o in b.open.values()), ZERO)
+
+    def release(done_from: int) -> None:
+        for o, expiry_day, status in b.done[done_from:]:
+            if status == "expired" and (r := row(expiry_day)) is not None:
+                out[r] = out.get(r, ZERO) - o.cash
+
+    for day in days:
+        n = len(b.done)
+        b.expire(day)
+        release(n)
+        before = held()
+        lost = ZERO  # cash of positions dropped as unresolved: it moves nothing
+        m = len(b.done)
+        for line in book.fno_lines(day, account):
+            _apply(b, day, line)
+            lost += sum((o.cash for o, _, st in b.done[m:] if st == "unresolved"), ZERO)
+            m = len(b.done)
+        out[day] = out.get(day, ZERO) + held() + lost - before
+    n = len(b.done)
+    if days:
+        b.expire(days[-1] + timedelta(days=1))
+        release(n)
+    return out
+
+
 def trips(
     book: Book,
     *,
@@ -332,18 +393,7 @@ def trips(
     for day in book.days:
         b.expire(day)
         for line in book.fno_lines(day, account):
-            if line.get("status") != "note":
-                continue
-            if line.get("trades_check") not in READ:
-                if line.get("trades"):
-                    b.expire(day, account=(line["broker"], line["account"]))
-                continue
-            if line.get("trades_check") == "summary":
-                _summary(b, day, line)
-            else:
-                for f in sorted(line.get("trades") or [], key=lambda t: t.get("time") or ""):
-                    b.add(day, line, _contract(f), f)
-            b.share_charges(line)
+            _apply(b, day, line)
         last = day
     if last is not None:
         b.expire(last + timedelta(days=1))

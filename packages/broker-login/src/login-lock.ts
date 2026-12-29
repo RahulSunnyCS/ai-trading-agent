@@ -15,7 +15,7 @@ import { type AlgotestCredentials, algotestLogin } from './algotest.js';
  * gone, or that is older than `staleMs` (a login takes well under that), is taken over.
  */
 
-export type LoginPlatform = 'algotest';
+export type LoginPlatform = 'algotest' | 'algotest-shoonya';
 
 /** `TRADING_DATA_ROOT/locks`, else the scheduler's state folder's (every job has one of them). */
 export function lockDir(env: NodeJS.ProcessEnv = process.env): string {

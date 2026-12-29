@@ -688,3 +688,17 @@ def test_daily_ohlcv_goes_to_the_substitute_source():
             return "from-angel"
 
     assert fyers.daily_ohlcv("NSE:X-EQ", date(2026, 1, 1), date(2026, 1, 2), Alt()) == "from-angel"
+
+
+def test_a_long_fetch_waits_out_a_rate_limit_that_the_short_retries_do_not():
+    refused = (200, {"status": False, "message": "Access denied: exceeding access rate"})
+    answers = [refused] * 11 + [(200, {"status": True, "data": []})]
+    naps: list[float] = []
+    source = _source(lambda path, body, headers: answers.pop(0), sleep=naps.append)
+    assert source._call("/x", {})["status"] is False  # a page gives up after five tries
+    assert max(naps) == 8
+    source.rate_budget_s = 90
+    assert source._call("/x", {})["status"] is True
+    assert source.rate_budget_s == 0 and naps[-2:] == [60, 30]
+    answers[:] = [refused] * 5
+    assert source._call("/x", {})["status"] is False  # nothing left to wait with

@@ -247,45 +247,29 @@ def as_traded(result: DailyResult) -> tuple[int, float] | None:
     return sum(lots.values()), sum(value * lots[name] for name, value in rows)
 
 
-def _slippage(result: DailyResult, t1) -> float | None:
-    """The slippage the message's figures carry: Adaptive's, when T1's (if there) is the same;
-    None, so the message claims none, when either list could not be slipped."""
-    if isinstance(t1, DailyResult) and t1.slippage_pct != result.slippage_pct:
-        return None
-    return result.slippage_pct
-
-
 def render(
     result: DailyResult,
     t1: DailyResult | str | None = None,
-    tomorrow=None,
     tomorrow_t1=None,
-    live: list[str] | None = None,
+    private: list[str] | None = None,
     boost: dict[str, bool] | None = None,
     month: list[str] | None = None,
 ) -> str:
-    """The evening message (BL-125): Adaptive's result, T1's (or the note saying why it is not
-    there), BL-141's live-vs-paper lines (`live`, the owner's copy only), the month so far
-    (`month`, `messages.month_lines`), then tomorrow's strategies in full. `tomorrow` /
-    `tomorrow_t1` are `tomorrow.NextPicks` (or a note for T1); without `tomorrow` there is no
-    section."""
-    t1_part = _total_and_rows(t1) if isinstance(t1, DailyResult) else t1
-    boost = boost or {}
-    traded = {
-        "adaptive": as_traded(result) if boost.get("adaptive") else None,
-        "t1": as_traded(t1) if boost.get("t1") and isinstance(t1, DailyResult) else None,
-    }
+    """The evening message (BL-125; owner, 2026-12-16: Tuned Adaptive only). `result` (Adaptive
+    Classic, still scored and saved) gives the day; T1's result (or the note saying why it is not
+    there), tomorrow's strategies, the paper figures over time (`month`) and, in the owner's copy,
+    `private`."""
+    ready = isinstance(t1, DailyResult)
+    boosted = (boost or {}).get("t1", False)
     return messages.render_result(
         result.day,
-        _total_and_rows(result),
-        t1_part,
-        tomorrow,
+        _total_and_rows(t1) if ready else t1,
         tomorrow_t1,
-        live=live,
-        boost=boost,
-        traded=traded,
+        boost=boosted,
+        traded=as_traded(t1) if boosted and ready else None,
         month=month,
-        slippage=_slippage(result, t1),
+        private=private,
+        slippage=t1.slippage_pct if ready else None,
     )
 
 
@@ -293,15 +277,4 @@ def render_t1_followup(
     t1: DailyResult, tomorrow_t1=None, boost: dict[str, bool] | None = None
 ) -> str:
     """T1's result as a message of its own, for when it was not ready for the main message."""
-    boost = boost or {}
-    return messages.render_result(
-        t1.day,
-        None,
-        _total_and_rows(t1),
-        None,
-        tomorrow_t1,
-        heading="Tuned Adaptive result",
-        boost={"t1": boost.get("t1", False)},
-        traded={"t1": as_traded(t1) if boost.get("t1") else None},
-        slippage=t1.slippage_pct,
-    )
+    return render(t1, t1, tomorrow_t1, boost=boost)

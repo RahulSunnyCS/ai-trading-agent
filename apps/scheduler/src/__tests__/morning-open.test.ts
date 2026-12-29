@@ -78,14 +78,15 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
       'angel-check',
       'quantiply-login',
       'quantiply-deploy',
-      'quantiply-deploy-shoonya',
       'algotest-login',
+      'quantiply-deploy-shoonya',
+      'algotest-stop',
       'algotest-catch-up',
       'algotest-activate',
       'morning-message',
     ]);
-    // Quantiply is switched on BEFORE AlgoTest's window; AlgoTest's login waits for 08:16
-    expect(ids.indexOf('quantiply-deploy-shoonya')).toBeLessThan(ids.indexOf('algotest-login'));
+    // Angel One's account is switched on BEFORE AlgoTest's window, Shoonya's after its own login (the
+    // last part of algotest-login); AlgoTest's login waits for 08:16
     expect(real.chain?.find((s) => s.id === 'algotest-login')?.notBefore).toBe('08:16');
     // the old four jobs are gone
     for (const old of [
@@ -116,6 +117,7 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
     const hold = (id: string) => real.chain?.find((s) => s.id === id)?.holdId;
     expect(hold('quantiply-deploy')).toBe('quantiply-deploy');
     expect(hold('quantiply-deploy-shoonya')).toBe('quantiply-deploy');
+    expect(hold('algotest-stop')).toBe('algotest-activate');
     expect(hold('algotest-catch-up')).toBe('algotest-activate');
     expect(hold('algotest-activate')).toBe('algotest-activate');
     for (const id of ['quantiply-deploy', 'algotest-activate'] as const) {
@@ -142,23 +144,16 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('a failed Quantiply · Angel One login skips only that account’s switch-on, Shoonya’s still runs', async () => {
+  it('a failed Quantiply · Angel One login skips nothing: GitHub’s backup may still log the account in', async () => {
     const result = await runJob(
       fake({ 'quantiply-login': 1 }),
       ctx,
       'schedule',
       istAt(DAY, '08:00'),
     );
-    expect(marks()).toEqual([
-      'angel-check',
-      'quantiply-login',
-      'quantiply-deploy-shoonya',
-      'algotest-login',
-      'algotest-catch-up',
-      'algotest-activate',
-      'morning-message',
-    ]);
-    expect(statuses(result)['quantiply-deploy']).toBe('skipped');
+    expect(marks()).toEqual(ids);
+    expect(statuses(result)['quantiply-login']).toBe('failed');
+    expect(statuses(result)['quantiply-deploy']).toBe('ok');
     expect(statuses(result)['quantiply-deploy-shoonya']).toBe('ok');
     expect(statuses(result)['algotest-activate']).toBe('ok');
   });
@@ -179,13 +174,13 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
   });
 
   it('one alert names each failed step with its own fix, and the logins that alert themselves are left out', async () => {
-    const job = fake({ 'angel-check': 1, 'quantiply-login': 1, 'quantiply-deploy': 0 });
+    const job = fake({ 'angel-check': 1, 'quantiply-login': 1, 'quantiply-deploy': 1 });
     const result = await runJob(job, ctx, 'schedule', istAt(DAY, '08:00'));
     await alertResult(sink, job, result, ctx.history);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('morning-open failed');
     expect(sent[0]).toContain('• angel-check: exit 1');
-    expect(sent[0]).toContain('• quantiply-deploy: skipped: quantiply-login did not pass');
+    expect(sent[0]).toContain('• quantiply-deploy: exit 1');
     // quantiply-login sends its own login report
     expect(sent[0]).not.toContain('• quantiply-login');
   });
@@ -219,6 +214,7 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
       expect(marks()).toEqual([
         'quantiply-login',
         'algotest-login',
+        'algotest-stop',
         'algotest-catch-up',
         'algotest-activate',
         'morning-message',
@@ -274,12 +270,7 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
     // an earlier run of this slot: the check and Quantiply's steps passed, the AlgoTest login was
     // running when the scheduler stopped (it may have sent a PIN)
     const cut = h.start('morning-open', 'schedule', slot, '', slot);
-    for (const id of [
-      'angel-check',
-      'quantiply-login',
-      'quantiply-deploy',
-      'quantiply-deploy-shoonya',
-    ]) {
+    for (const id of ['angel-check', 'quantiply-login', 'quantiply-deploy']) {
       const row = h.startStep(cut, id, slot);
       h.finishStep(row, 'ok', 0, 1, slot);
     }
@@ -290,6 +281,33 @@ describe('the morning-open chain (BL-234 Phase 4)', () => {
     expect(again.exitCode).toBe(4);
     expect(again.error).toContain('algotest-login was running');
     expect(marks()).toEqual([]); // nothing ran, not even the steps that had passed
+  });
+});
+
+describe('what the chain hands the login script (BL-234 Phase 4 review)', () => {
+  const step = (id: string) => real.chain?.find((s) => s.id === id);
+
+  it('gives each login step longer than local-login.ts gives itself, so a hung login is handed over', () => {
+    // the same figures as `runLimitMinutes` in broker-login's local-login-plan.ts; its test pins them too
+    const LOGIN_LIMIT = { quantiply: 12, algotest: 25 };
+    // GitHub hand-over, two TOTP windows and the status write come after main.ts is ended
+    const spare = 6;
+    expect(step('quantiply-login')?.timeoutMinutes ?? 0).toBeGreaterThanOrEqual(
+      LOGIN_LIMIT.quantiply + spare,
+    );
+    expect(step('algotest-login')?.timeoutMinutes ?? 0).toBeGreaterThanOrEqual(
+      LOGIN_LIMIT.algotest + spare,
+    );
+  });
+
+  it('still sets the AlgoTest stop before anything is activated, and never ends on it', () => {
+    expect(step('algotest-stop')?.argv.slice(1)).toEqual([
+      'src/broker-stop.ts',
+      '--apply',
+      '--soft-fail',
+    ]);
+    expect(step('algotest-stop')?.onFail).toBe('continue');
+    expect(ids.indexOf('algotest-stop')).toBeLessThan(ids.indexOf('algotest-catch-up'));
   });
 });
 

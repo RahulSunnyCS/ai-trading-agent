@@ -1,6 +1,6 @@
 # Momentum research: strategies and parameters
 
-**Last updated:** 2026-11-15
+**Last updated:** 2026-11-27
 
 A durable record of every parameter the momentum lab uses: its shipped default and where that
 default lives, what it does, why it is set that way, and the evidence. One page per variable
@@ -36,7 +36,7 @@ Pages tested on one strategy only live in that strategy's folder.
 | Page | Applies to | Status | Default | Verdict in one line |
 |---|---|---|---|---|
 | [Universe, dates, weekly data](common/universe.md) | all | Tested | 2017-01-01 start; 21 core ETFs; Broad `turnover_rank` (new runs) | Today's list for every year inflates Broad by 22-25 points for the best configs; point in time is now the default |
-| [Holding the picks as options](common/options-overlay.md) | Broad (F&O stocks) | Tested | not used | Killed (BL-226): calls on the picks fail every confirmation book; the 2020-24 gains were leverage |
+| [Holding the picks as options](common/options-overlay.md) | Broad (F&O stocks) | Tested | not used | Killed (BL-226): calls on the picks fail every confirmation book; the 2020-24 gains were leverage. Killed (BL-228): puts on falling F&O stocks lose in every form; the stock-and-inverse pool fails on drawdown. BL-229: a 1,320-run sweep of hold, strikes, exits and sizing; none of five carried passed on 2024-26, **void: engine sizing bugs, re-run pending (BL-230)** |
 | [Benchmarks](common/benchmarks.md) | all | Descriptive | Nifty 50; Nifty 50 TRI and Nifty200 Momentum 30 TRI lines | ETF +13.2 / +8.7 a year over them, Broad +19.1 / +14.6; ETF mode is not inflated by dividends |
 | [Lookbacks, weights, tie-break](common/lookbacks.md) | all | Tested | 1 / 4 / 13 / 26 / 52 weeks, equal weights | Keep equal weights: the 1-week window helps on ETFs |
 | [Skip-month](common/skip-month.md) | all | Tested | no skip (ranksum); `voladj` "skip" on | Skipping loses on ETFs; the `voladj` skip does not actually skip, and fixing it loses on Broad |
@@ -48,7 +48,7 @@ Pages tested on one strategy only live in that strategy's folder.
 | [Sizing and exposure overlays](common/sizing.md) | ETF, Broad | Tested | all off | Every rule gives up return; vol targeting and the ETF blend are risk dials |
 | [Costs](common/costs.md) | all | Descriptive | flat 0.10% per side | Itemised costs take 0.7 (ETF) and 2.3 (Broad) points; the edge survives |
 | [Tax and the tax hold](common/tax.md) | all | Tested | off | Tax takes 4.9 points (ETF) and 8-9 (Broad); the tax hold is neutral on ETF and never fires in Broad |
-| [Execution: delay, fill, track](common/execution.md) | all | Tested | delay 0, Friday close, ETF track live | Friday close is right for ETFs; a one-week delay wins on Broad, but moves single configs by a median 3.4 pts either way (BL-161); a Monday-open fill is built (BL-036 Phase 2) and was killed against the followed group (BL-158) |
+| [Execution: delay, fill, track](common/execution.md) | all | Tested | delay 0, Friday close, ETF track live | Friday close is right for ETFs; a one-week delay wins on Broad, but moves single configs by a median 3.4 pts either way (BL-161); a Monday-open fill is built (BL-036 Phase 2) and was killed against the followed group (BL-158); re-checking the week-old picks on Thursday before trading them was killed (BL-246) |
 | [Cadence, phase, tranches](common/cadence.md) | all | Tested | weekly | Weekly for ETFs; every 2 or 4 weeks wins on Broad; slower than 4 loses after tax; split across Fridays to remove luck |
 | [Reversal sleeve](common/reversal-sleeve.md) | Stock pool, ETF | Tested | not used | A slightly better cash substitute, not alpha |
 | [Sector relative strength](strategies/etf-rotation/sector-rs.md) | ETF | Not tested | — | BL-088 idea; waiting on the post's exact rule |
@@ -56,6 +56,7 @@ Pages tested on one strategy only live in that strategy's folder.
 | [Broad funnel](strategies/broad/funnel.md) | Broad | Tested | pool 200 / 250, coverage 0.40, categories 4 / 8, 2 picks | Defaults hold; 3 picks wins most; return is flat from 2 to 24 holdings |
 | [Category tags](strategies/broad/category-tags.md) | Broad | Tested | curated | Tags are hindsight: extended tags cost 4-11 points; the category-layer test is undecided |
 | [Stop-loss](strategies/broad/stop.md) | Broad | Tested | off | Killed, weekly (0 of 30 cells) and daily |
+| [Extension exit](strategies/broad/extension-exit.md) | Broad | Tested | off | Killed (BL-233): selling or trimming 70 % above the 200-day EMA costs every followed group 2–5 CAGR points, worst fall unchanged |
 | [Stock filters](strategies/broad/filters.md) | Broad | Tested | off | No survivor (PBO 0.72) |
 | [Chart patterns](strategies/broad/patterns.md) | Broad pool | Tested | off | Killed in BL-042 and BL-043; BL-035 tightness feature not yet tested |
 | [Inner and outer rotation](strategies/custom-index/inner-outer-rotation.md) | Custom Index | Descriptive | inner 2 / 8, outer 8 / 16, copies 1 | Outer 8 / 16 beat 5 / 10; the inner settings were never isolated |

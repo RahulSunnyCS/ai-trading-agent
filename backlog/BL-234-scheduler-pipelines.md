@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Priority** | P2 — fewer things to watch and no more jobs started on a guess of how long the one before takes; the morning chain touches real money, so it is last and careful |
-| **Status** | In progress — Phases 1, 2, 3 and 4 built, not merged (PR #459 carries 1-3); Phase 2b next |
+| **Status** | In progress — Phases 1, 2 and 3 live since 2026-12-16; Phases 3b (evening gaps, deadlines) and 4 (`morning-open`) merged 2026-12-29, Phase 4 not run live yet; Phase 2b next |
 | **Type** | improvement |
 | **Area** | scheduler / infra |
 | **Created** | 2026-11-18 |
@@ -37,7 +37,7 @@ Last list of jobs and the groups they sit in: the scheduler's `jobs status` and 
 
 ## Goal
 
-Roughly 18–20 jobs instead of 53 (33 after Phase 3, 30 after Phase 4), with these true:
+Roughly 18–20 jobs instead of 53 (34 after Phase 3, counting BL-242's silver job from main; 29 after Phase 4), with these true:
 
 - A chain starts its next step when the one before it **ends**, not at a guessed clock time; a step
   that must not run early declares `notBefore`.
@@ -140,7 +140,7 @@ per-step failure policy. The rest moved to Phase 2 (below).
 ### Phase 3 — `evening` chain
 - **Done (built 2026-11-19, same branch, not merged or restarted):** one chain `evening` (15:45 trading days)
   replaces `options-evening`, `options-rotation-result`, `options-rotation-t1-update`, `algotest-evening` and
-  `quantiply-evening`: 37 → 33 jobs. Steps, each starting when the one before ends:
+  `quantiply-evening`: 37 → 33 jobs (34 with BL-242's silver spread job). Steps, each starting when the one before ends:
   `collect` → `rotation-update` → `derived-rebuild` (retried 17:15 / 18:45 / 20:15 as before; a failure stops
   the chain) → `t1-update` (`--soft-fail`) → `result` (never before 16:00, retried every 5 minutes to 16:35;
   a failure does not stop the uploads) → `algotest-export`, `algotest-upload`, `algotest-setup` → 
@@ -150,8 +150,8 @@ per-step failure policy. The rest moved to Phase 2 (below).
   results are gone: the uploads cannot start before the data is in.
 - **Runner additions it needed:**
   - **Step groups, taken lazily.** A step may name a `group` (`catalog` for the data steps, `quantiply` for the
-    AlgoTest and Quantiply steps). A chain takes a group when it reaches that step and holds it until the last step that needs it (first
-    built as 'to the end'; the review fix lets it go earlier), so the chain starts at 15:45 without waiting for
+    AlgoTest and Quantiply steps). A chain takes a group when it reaches that step and holds it until a step that does not use it runs, and takes it again when a later step needs it (first
+    built as 'to the end'; the review fixes let it go earlier), so the chain starts at 15:45 without waiting for
     the 15:30 close-out's `quantiply` group, which it meets only at its first upload step, after the switch-off. Without this the whole evening
     would have started about 40 minutes late. `groupsOf(job, only)` is every group a run holds.
   - **`only`.** `jobs run evening --only a,b` and `{"only": [...]}` run just those steps; the others count as
@@ -176,7 +176,7 @@ per-step failure policy. The rest moved to Phase 2 (below).
   - The Options Lab run bar reads the chain as the evening run, so an upload failure shows there as failed.
   - **Fixed after the PR #459 review (2026-11-19):** resume now takes the latest row of each step across the
     runs of the slot or day (`priorSteps`), so a refused resume or an Apply now cannot make it repeat a passed
-    step; a chain lets a group go after its last step that needs it (`run_groups`), so the evening chain no
+    step; a chain lets a group go when a step that does not use it runs, and takes it again for a later one (`run_groups`), so the evening chain no
     longer holds `catalog` through the uploads; the AlgoTest steps take the `quantiply` group, so they start
     after the close-out as the 16:40 slot did; an Apply now whose every picked step is held answers 409 again.
     Still open from that review: the monitor lists the whole `evening` chain as a login job, the unscheduled
@@ -241,10 +241,18 @@ per-step failure policy. The rest moved to Phase 2 (below).
   - `maxRunMinutes` ignores a chain's waits and a step's group wait (the 08:16 wait, one timeout per group); the monitor
     only uses it for rows nothing closed.
   - The Overview card shows the whole chain's result as "Morning login": a failed Angel One check makes it read failed.
-  - Open from the PR #462 review: a hand run of `local-login.ts` with no `--part` writes an `all` entry beside any failed
-    `quantiply` / `algotest` entries, and `combineParts` still reads the failed ones (the status file, hence the message and
-    the 09:00 summary, keeps saying failed until the next day); and whether switching on Quantiply · Shoonya's algos
-    before its own morning login (about 08:06 vs about 08:20) matters to Quantiply is not verified.
+  - `LOCAL_LOGIN_DONE` is set at once when a login part fails, the Quantiply one included (a refused PIN must not be sent
+    again), so if the Mac dies between the two parts GitHub's backstop does not log AlgoTest in either.
+- **Changed before merging (2026-12-29, the reviews of 21 Nov to 9 Dec and `main` since):**
+  - Quantiply · Shoonya's switch-on runs after its own login again (order: `quantiply-login`, `quantiply-deploy`,
+    `algotest-login`, `quantiply-deploy-shoonya`, `algotest-stop`, `algotest-catch-up`, `algotest-activate`), as the live
+    jobs had it; switching it on before that login was never verified.
+  - `quantiply-deploy` no longer `requires` the login: that step exits 1 even when GitHub then logs the account in.
+  - The login steps' timeouts (20 and 33 min) are longer than `local-login.ts`'s own limits (12 and 25).
+  - The 09:00 summary and the message read each part, so one part handed to GitHub cannot hide the other's refusal; a
+    whole login by hand replaces the morning's failed parts.
+  - `algotest-stop` carries main's daily AlgoTest book stop (2026-11-27), which the old `algotest-activate` job ran first.
+  - 32 → 29 jobs.
   - If PR #459's fixes to resume (`previousForSlot` / `lastSince`) land differently, rebase and re-run `morning-open.test.ts`.
 - **Done when:** a dry run over a week of recorded timings matches the old order; then two live mornings with the old
   jobs switched off by `jobs settings` one at a time, no refused PIN, no double activation, one morning message and the
@@ -264,6 +272,31 @@ per-step failure policy. The rest moved to Phase 2 (below).
 - **Losing the old run history** the Jobs page and alerts read. Keep old ids readable, map them.
 - **A merged check job hides a quiet failure**, because the alert is per step only if Phase 2 is done
   first.
+
+### Phase 3b — Close the evening's gaps, and deadlines (built 2026-12-17)
+
+From the analysis of the run history (7 Oct to 17 Dec 2026) the owner asked for:
+
+- **A restart no longer ends the evening.** `repeatAfterCut` marks the steps that are safe to do twice
+  (the data steps, the two exports, the margin reading); a resume runs them again. An upload, a setup
+  or the result message that was cut off still refuses, as before. On 16 Dec `collect` was cut off and
+  the evening needed a run by hand.
+- **A busy catalog no longer ends it.** The data steps wait 5 hours (`groupWaitMinutes`) for another
+  process, not the chain's 20 minutes.
+- **The backup keeps out of its way.** `catchUpBetween`: a caught-up backup starts 09:30 to 10:30 on a
+  trading day, 09:30 to 18:00 on others. On 7 Dec one held the evening up for two hours.
+- **`contract-notes-capital` moved from `close-out` to right after `collect`**: 8 failures came from
+  reading beside the collection. It keeps the catalog meanwhile (`keepsGroups`), runs even when the
+  collection failed (`evenIfEnded`), and holds the uploads up by at most 14 minutes.
+- **A chain's clock limits are of its own day**, so one still going after midnight does not wait for
+  16:00 again.
+- **Deadlines** (`Job.deadlines`, `src/deadlines.ts`): checked every tick, one `scheduler.deadline`
+  message each: uploads 17:30, margin 18:00, whole evening 21:00. Starting values. They only report.
+  Other jobs get theirs with their own chains; the logins and activations were left alone on purpose.
+- **Accepted:** the margin reading can now fall beside `live-capture-retry` (Quantiply logins, 15:55 to
+  about 16:30), as the collection's own Angel One login already could.
+- **Not covered:** the scheduler cannot report a deadline while it or the Mac is down; the watchdog is
+  not installed.
 
 ## Open questions
 
@@ -307,10 +340,14 @@ Found when reading the code on 2026-11-18, to settle in the phase that meets eac
 - 2026-11-19 — Phase 3 built: the `evening` chain replaces five jobs (37 → 33), with step groups taken lazily
   and `only` runs for Apply now. Nothing committed; scheduler not restarted.
 - 2026-11-19 — Fixed the four main findings of the PR #459 review (resume across refused and Apply now runs,
-  group release after the last use, AlgoTest in the `quantiply` group, Apply now 409 for held steps).
+  group release while a step that does not use it runs, AlgoTest in the `quantiply` group, Apply now 409 for held steps).
 - 2026-11-19 — Phase 4 built: the `morning-open` chain replaces the four morning jobs (33 → 30). Owner answered the
   four design questions first (one message at the end, GitHub hand-off after each part, Shoonya's check after AlgoTest,
   the old catch-up windows). Nothing run live; scheduler not restarted.
 - 2026-11-20 — Fixed the PR #462 review's findings: the AlgoTest part no longer counts its own Quantiply-only GitHub
   run, `algotest-activate` no longer `requires` the AlgoTest login, Shoonya's switch-on is its own step, the logins have
   the old 7 h window back, the chain checks `notAfter` again after each wait, stale job names and times in the docs.
+- 2026-12-17 — Phase 3b built on branch `bl-234-evening-deadlines` (worktree `~/Projects/ata-evening-deadlines`).
+  Scheduler tests, typecheck and Biome pass. Not merged; scheduler not restarted.
+- 2026-12-29 — Phase 4 brought up to `main` and its review findings fixed (list under Phase 4); owner: fix it and merge.
+  Nothing run live; the main checkout needs a pull and the scheduler a restart before it takes over.

@@ -15,7 +15,7 @@ import {
   formatPct,
   formatPp,
 } from '../../../lib/format';
-import { LOT_ORDER_STATUS } from '../../../lib/momentumLots';
+import { LOT_ORDER_STATUS, LOT_RULE_TEXT } from '../../../lib/momentumLots';
 import type {
   MomentumKiteOrder,
   MomentumOrderPreview,
@@ -76,6 +76,16 @@ function OrderRow({ row }: { row: MomentumOrderRow }) {
       <Td className="font-semibold text-foreground">
         {row.symbol}
         {row.lot ? <span className="ml-1.5 text-xs font-normal text-faint">{row.lot}</span> : null}
+        {row.parts && row.parts.length > 1 ? (
+          <span className="ml-1.5 text-xs font-normal text-faint">
+            {row.parts
+              .map(
+                (part) =>
+                  `${part.lot} ${part.action === 'SELL' || part.action === 'TRIM' ? '−' : '+'}${formatInt(part.quantity)}`,
+              )
+              .join(' · ')}
+          </span>
+        ) : null}
       </Td>
       <Td align="right" numeric>
         {row.held ? formatInt(row.held) : '0'}
@@ -138,7 +148,7 @@ type PlanSource = Pick<MomentumOrders, 'kind' | 'reason'> &
 
 /**
  * Your orders (BL-051 Phase 3): the headline's trades in whole shares against the paper
- * portfolio (until money goes in) or the holdings read from Kite or Fyers. Made by the Friday 14:15
+ * portfolio (until money goes in) or the holdings read from Kite or Fyers. Made by the Friday 09:35
  * job, or now with "Make orders". "Preview for…" shows another favourite's orders against the same
  * holdings, saved nowhere. Nothing here places an order.
  */
@@ -287,9 +297,9 @@ export function YourOrders({
           settings={settings}
           made={
             <>
-              Planned {formatIstDateTime(tentative.made_at)} from last Friday's ranks, nothing
-              saved: the names are fixed, the share counts follow Friday's prices and cash. The
-              14:15 run on Friday replaces this.
+              Planned {formatIstDateTime(tentative.made_at)} from last Friday's ranks: the names are
+              fixed, the share counts follow the order day's prices and cash. The 09:35 run on
+              Friday (Thursday before a holiday Friday) replaces this.
             </>
           }
           lots={tentative.lots ? <LotOrders orders={tentative} /> : null}
@@ -299,8 +309,8 @@ export function YourOrders({
         />
       ) : !latest ? (
         <p className="px-4 py-4 text-sm text-muted">
-          No orders for the week of {view.data?.week}. The Thursday 18:30 job plans them early, the
-          Friday 14:15 job makes them, or press <b>Plan Friday&apos;s orders</b> /{' '}
+          No orders for the week of {view.data?.week}. The Friday-evening job plans the next
+          week&apos;s, the Friday 09:35 job makes them, or press <b>Plan Friday&apos;s orders</b> /{' '}
           <b>Make orders now</b>.
         </p>
       ) : (
@@ -310,7 +320,7 @@ export function YourOrders({
           made={
             <>
               Made {formatIstDateTime(latest.created_at)} (
-              {latest.trigger === 'scheduled' ? 'the 14:15 job' : 'by hand'}).
+              {latest.trigger === 'scheduled' ? 'the scheduled job' : 'by hand'}).
             </>
           }
           lots={latest.lots ? <LotOrders orders={latest} /> : null}
@@ -579,14 +589,13 @@ function PlanBody({
 }
 
 /** BL-142: the strategy followed lot by lot: what each lot does this Friday, what to add to Kite,
- * the one order per stock, and any change in Kite no lot could take. */
+ * and any change in Kite no lot could take. */
 function LotOrders({
   orders,
 }: {
-  orders: Pick<MomentumOrders, 'lots' | 'net' | 'ledger' | 'deposit_needed' | 'lot_size'>;
+  orders: Pick<MomentumOrders, 'lots' | 'ledger' | 'deposit_needed' | 'lot_size'>;
 }) {
   const lots = orders.lots ?? [];
-  const net = Object.entries(orders.net ?? {});
   const unexplained = orders.ledger?.unexplained ?? [];
   return (
     <div className="space-y-2 border-b border-border px-4 py-3 text-sm">
@@ -599,6 +608,9 @@ function LotOrders({
             </Badge>
             {lot.budget != null && lot.status !== 'not due' ? (
               <span className="text-muted">{formatInr(lot.budget)}</span>
+            ) : null}
+            {lot.status === 'rebalance' && lot.rule ? (
+              <span className="text-muted">{LOT_RULE_TEXT[lot.rule]}</span>
             ) : null}
             {lot.status === 'not due' && lot.next ? (
               <span className="text-muted">next {formatDay(lot.next)}</span>
@@ -615,14 +627,6 @@ function LotOrders({
         <p className="text-warning">
           Add <b>{formatInr(orders.deposit_needed)}</b> to Kite before you buy: the new lot needs{' '}
           {formatInr(orders.lot_size ?? 0)}.
-        </p>
-      ) : null}
-      {net.length ? (
-        <p className="text-muted">
-          One order per stock:{' '}
-          {net
-            .map(([name, q]) => `${q > 0 ? 'BUY' : 'SELL'} ${name} ${formatInt(Math.abs(q))}`)
-            .join(', ')}
         </p>
       ) : null}
       {unexplained.length ? (
@@ -740,9 +744,9 @@ function OrdersSettingsDrawer({
           />
           <p className="text-xs text-muted">
             Paper: the model portfolio at your paper capital, until money goes in. Fyers or Kite:
-            what your account holds, read-only, at 14:15 and when you press Sync. Kite also reads
-            the account&apos;s free cash, which the orders use. LIQUIDBEES and gold bonds (SGB) are
-            options margin and always left out.
+            what your account holds, read-only, on Friday morning and when you press Sync. Kite also
+            reads the account&apos;s free cash, which the orders use. LIQUIDBEES and gold bonds
+            (SGB) are options margin and always left out.
           </p>
         </div>
         {number('paper_capital_rs', 'Paper capital (₹)')}

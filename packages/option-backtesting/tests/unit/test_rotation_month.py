@@ -1,5 +1,5 @@
-"""The evening message's month so far (owner, 2026-10-30): paper per list, the account's real
-month in the owner's copy only, from November 2026."""
+"""The evening message's paper figures: the month so far (owner, 2026-10-30), from November 2026,
+and the average of the last 10 and 30 market days (owner, 2026-12-16)."""
 
 from __future__ import annotations
 
@@ -41,7 +41,6 @@ def _day(root, day, values, core=CORE, track=None, dte=NON_EXPIRY, score=True):
 def test_nothing_before_november():
     assert month.month_start(date(2026, 10, 30)) is None
     assert month.paper(date(2026, 10, 30)) is None
-    assert month.real(date(2026, 10, 30)) is None
     assert month.month_start(date(2026, 11, 3)) == date(2026, 11, 1)
     assert month.month_start(date(2026, 12, 9)) == date(2026, 12, 1)
 
@@ -65,56 +64,35 @@ def test_a_dir_x2_list_adds_its_as_traded_month(tmp_path):
     assert (m.net, m.as_traded) == (100, 800 - 300)  # the expiry day is not doubled
 
 
-def test_real_counts_the_contract_notes_days_with_a_profit(monkeypatch, tmp_path):
-    from option_backtesting.realised import views
-
-    calls = []
-
-    def days(root, *, start=None, end=None, account=None):
-        calls.append((start, end))
-        return {
-            "days": [
-                {"day": "2026-11-02", "profit": 1500.5},
-                {"day": "2026-11-03", "profit": -700.0},
-                {"day": "2026-11-04", "profit": None},  # notes still open: not counted
-            ]
-        }
-
-    monkeypatch.setattr(views, "days", days)
-    m = month.real(date(2026, 11, 5), tmp_path)
-    assert calls == [(date(2026, 11, 1), date(2026, 11, 5))]
-    assert (m.net, m.days, m.won, m.through) == (800.5, 2, 1, date(2026, 11, 3))
+def test_recent_takes_the_last_scored_days_across_months(tmp_path):
+    root = tmp_path / "TradingData"
+    _day(root, date(2026, 10, 30), [900, 0, 0])
+    _day(root, date(2026, 11, 2), [400, 0, 0])
+    _day(root, date(2026, 11, 3), [-300, 0, 0])
+    _day(root, date(2026, 11, 4), [0, 0, 0], score=False)  # not scored: an older day instead
+    m = month.recent(date(2026, 11, 4), 2, root)
+    assert (m.net, m.days, m.won, m.through) == (100, 2, 1, date(2026, 11, 3))
+    assert month.recent(date(2026, 11, 4), 10, root).days == 3  # all there is
+    assert month.recent(date(2026, 10, 29), 10, root) is None
 
 
 def test_month_lines():
-    a = month.Month(12340, 13, 9)
-    t = month.Month(15100, 13, 10, as_traded=18200)
-    r = month.Month(12450, 1, 1, through=date(2026, 11, 2))
-    assert messages.month_lines(date(2026, 11, 20), a, t, r) == [
-        "📅 November so far · paper, 1 lot per strategy",
-        "🎯 Adaptive   +₹12,340 · won 9 of 13 days (69%)",
-        "🧪 Tuned Adaptive   +₹15,100 · won 10 of 13 days (77%)",
-        "   As traded (Dir ×2): +₹18,200",
-        "💰 Your account to Mon 2 Nov   +₹12,450 · won 1 of 1 day (100%)",
+    m = month.Month(-17762, 10, 3, as_traded=-15000)
+    ten = month.Month(-17762, 10, 3)
+    thirty = month.Month(-24968, 30, 14)
+    day = date(2026, 12, 15)
+    assert messages.month_lines(day, m, ten, thirty, 850_000) == [
+        "📅 Paper profit (% of ₹8.5 L)",
+        "December so far:  −₹17,762 (−2.1%) · won 3 of 10",
+        "As traded (Dir ×2): −₹15,000",
+        "Last 10 days avg:  −₹1,776 a day (−0.2%) · won 3 of 10",
+        "Last 30 days avg:  −₹832 a day (−0.1%) · won 14 of 30",
     ]
-    assert messages.month_lines(date(2026, 11, 20)) == []
-    assert messages.month_lines("2026-11-20", real=r)[0] == "📅 November so far"
-
-
-def test_month_lines_with_capital():
-    # owner 2026-10-29: each net as a share of its capital (a list's, or every account's)
-    a = month.Month(23400, 13, 9)
-    t = month.Month(-9000, 13, 6)
-    r = month.Month(25000, 2, 1, through=date(2026, 11, 2))
-    capital = {"adaptive": 850_000, "t1": 1_000_000, "total": 1_700_000}
-    assert messages.month_lines(date(2026, 11, 20), a, t, r, capital)[1:] == [
-        "🎯 Adaptive   +₹23,400 (+2.8% of ₹8.5 L) · won 9 of 13 days (69%)",
-        "🧪 Tuned Adaptive   −₹9,000 (−0.9% of ₹10 L) · won 6 of 13 days (46%)",
-        "💰 Your account to Mon 2 Nov   +₹25,000 (+1.5% of ₹17 L) · won 1 of 2 days (50%)",
+    assert messages.month_lines(day) == []
+    assert messages.month_lines("2026-10-20", None, month.Month(0, 1, 0)) == [
+        "📅 Paper profit",
+        "Last 1 day avg:  ₹0 a day · won 0 of 1",
     ]
-    assert messages.month_lines(date(2026, 11, 20), month.Month(0, 1, 0), capital=capital)[1] == (
-        "🎯 Adaptive   ₹0 (0.0% of ₹8.5 L) · won 0 of 1 day (0%)"
-    )
 
 
 def _evening(root, monkeypatch, day):
@@ -135,43 +113,41 @@ def _evening(root, monkeypatch, day):
     return code, {chat: text for chat, text in sent}
 
 
-def test_the_owner_gets_paper_and_real_the_group_paper_only(tmp_path, monkeypatch):
+def test_both_copies_get_the_tuned_paper_figures(tmp_path, monkeypatch):
     root = tmp_path / "TradingData"
     for d, v in ((date(2026, 11, 2), 300.0), (date(2026, 11, 3), -100.0)):
         _day(root, d, [v, v, v])
         _day(root, d, [v, v, v], core=T1, track="t1")
-    monkeypatch.setattr(
-        month, "real", lambda day, root=None: month.Month(5000, 1, 1, through=date(2026, 11, 2))
-    )
     code, sent = _evening(root, monkeypatch, date(2026, 11, 3))
     assert code == 0
-    owner, group = sent[None], sent["-456"]
-    for text in (owner, group):
-        assert "📅 November so far · paper, 1 lot per strategy" in text
-        assert "🎯 Adaptive   +₹600 (+0.1% of ₹8.5 L) · won 1 of 2 days (50%)" in text
-        assert "🧪 Tuned Adaptive   +₹600 (+0.1% of ₹10 L) · won 1 of 2 days (50%)" in text
-        assert "   As traded (Dir ×2): +₹800" in text  # T1 trades the Dir ×2 rule
-        assert text.index("📅 November") < text.index("➡️ Wed 4 Nov")
-    assert "💰 Your account to Mon 2 Nov   +₹5,000 (+0.3% of ₹17 L)" in owner
-    assert "Your account" not in group
+    for text in (sent[None], sent["-456"]):
+        assert "📅 Paper profit (% of ₹10 L)" in text
+        assert "November so far:  +₹600 (+0.1%) · won 1 of 2" in text
+        assert "As traded (Dir ×2): +₹800" in text  # T1 trades the Dir ×2 rule
+        assert "Last 2 days avg:  +₹300 a day (0.0%) · won 1 of 2" in text
+        assert "Your account" not in text and "Classic" not in text
+        assert text.index("➡️ Wed 4 Nov") < text.index("📅 Paper profit")
 
 
-def test_a_failure_leaves_the_month_out_never_the_message(tmp_path, monkeypatch):
+def test_a_failure_leaves_the_figures_out_never_the_message(tmp_path, monkeypatch):
     root = tmp_path / "TradingData"
+    _day(root, date(2026, 11, 2), [300.0, 300.0, 300.0], core=T1, track="t1")
     _day(root, date(2026, 11, 2), [300.0, 300.0, 300.0])
 
     def broken(*a, **k):
         raise OSError("disk gone")
 
     monkeypatch.setattr(month, "paper", broken)
-    monkeypatch.setattr(month, "real", broken)
     code, sent = _evening(root, monkeypatch, date(2026, 11, 2))
     assert code == 0
-    assert "🎯 Adaptive   +₹900" in sent[None] and "so far" not in sent[None]
+    assert "Tuned Adaptive   +₹900" in sent[None]
+    # only the figure that failed is left out
+    assert "so far" not in sent[None] and "Last 1 day avg" in sent[None]
 
 
-def test_october_messages_are_unchanged(tmp_path, monkeypatch):
+def test_october_has_no_month_line(tmp_path, monkeypatch):
     root = tmp_path / "TradingData"
+    _day(root, date(2026, 10, 30), [300.0, 300.0, 300.0], core=T1, track="t1")
     _day(root, date(2026, 10, 30), [300.0, 300.0, 300.0])
     code, sent = _evening(root, monkeypatch, date(2026, 10, 30))
-    assert code == 0 and "so far" not in sent[None]
+    assert code == 0 and "so far" not in sent[None] and "Last 1 day avg" in sent[None]

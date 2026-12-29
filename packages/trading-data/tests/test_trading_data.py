@@ -42,10 +42,12 @@ def test_fresh_catalog_migrates_once_and_loads_reference(root):
             ("013_momentum_kite",),
             ("014_momentum_lots",),
             ("015_result_change_data_extended",),
+            ("016_lot_event_transfer",),
+            ("017_momentum_planned_orders",),
         ]
         assert con.execute("SELECT count(*) FROM ref_lot_sizes").fetchone()[0] > 0
     with connect(root) as con:  # second open: nothing re-applied, nothing duplicated
-        assert con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 15
+        assert con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 17
 
 
 # The orders tables as the first draft of BL-051 Phase 3 created them, applied to the owner's live
@@ -395,6 +397,29 @@ def test_raw_sink_replaces_rather_than_appends(root):
         sink.flush("NIFTY")
     with gzip.open(lake.raw_path(root, "fyers", DAY, "NIFTY"), "rt") as fh:
         assert len(fh.read().splitlines()) == 1
+
+
+def test_a_partial_flush_never_replaces_a_complete_raw_file(root):
+    complete = lake.RawSink(root, "fyers", DAY)
+    for i in range(3):
+        complete.add("NIFTY", f"NSE:X{i}", {"a": i}, {"s": "ok"})
+    path = complete.flush("NIFTY")
+    before = path.read_bytes()
+
+    stopped = lake.RawSink(root, "fyers", DAY)
+    stopped.add("NIFTY", "NSE:X0", {"a": 0}, {"s": "ok"})
+    beside = stopped.flush_partial("NIFTY")
+    assert beside != path and ".partial-" in beside.name
+    assert path.read_bytes() == before  # the complete copy is untouched
+    with gzip.open(beside, "rt") as fh:
+        assert len(fh.read().splitlines()) == 1
+
+    # with no earlier file the partial still goes under a partial name, never the normal path
+    fresh = lake.RawSink(root, "fyers", DAY)
+    fresh.add("SENSEX", "BSE:Y", {"a": 1}, {"s": "ok"})
+    only = fresh.flush_partial("SENSEX")
+    assert ".partial-" in only.name and not lake.raw_path(root, "fyers", DAY, "SENSEX").exists()
+    assert fresh.flush_partial("SENSEX") is None  # nothing buffered
 
 
 def test_backup_copies_new_files_only_and_always_the_catalog(root, tmp_path):

@@ -53,8 +53,7 @@ def test_calculates_net_two_lot_gain_and_omits_baseline(tmp_path):
     assert got.strategies["C"]
     assert got.entry_hash == entry["hash"]
     text = result.render(got)
-    assert text.startswith("📊 Tue 13 Oct · result\n1 lot per strategy, after costs")
-    assert "🎯 Adaptive   +₹20" in text
+    assert text.startswith("📊 Tue 13 Oct\n🎯 Tuned Adaptive · ")
     assert "Steady" not in text and "Calendar" not in text
     assert "Baseline" not in text and "REF" not in text
 

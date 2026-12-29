@@ -178,7 +178,7 @@ export function TradeBookMoney({
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
               <TradeBookWidget
                 title="Capital"
-                description="The capital each day's return is measured on: typed, imported from the sheet, or read at 15:50 for the next session; a day without one carries the last. Arrows mark deposits and payouts."
+                description="The capital each day's return is measured on: typed, imported from the sheet, or read after the close for the next session; a day without one carries the last. Arrows mark deposits and payouts."
               >
                 {() => <CapitalChart rows={rows} />}
               </TradeBookWidget>

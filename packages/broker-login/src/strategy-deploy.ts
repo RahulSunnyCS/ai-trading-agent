@@ -4,11 +4,13 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { sendText } from '@trading/notify';
 import { type Page, chromium } from 'playwright';
-import { BASE_URL } from './algotest.js';
+import { missingCredentials, openAlgotest } from './algotest-session.js';
+import { MAIN_SITE, type Site, algotestSites, siteFile } from './algotest-site.js';
 import {
   type Automation,
   type Book,
   type Broker,
+  DEFAULT_AUTOMATION,
   algotestAddon,
   algotestDeployBrokers,
   algotestMultiplierRefusal,
@@ -16,8 +18,8 @@ import {
   readAutomation,
   uploadBooks,
 } from './automation-settings.js';
-import { tickBrokers } from './broker-sheet.js';
-import { normalizePhone, readTelegramConfig } from './config.js';
+import { activateLabelIsFor, assertSheet, tickBrokers } from './broker-sheet.js';
+import { readTelegramConfig } from './config.js';
 import { automationForSession, sessionFor } from './day-type.js';
 import {
   ACTIVATE_LEAD_SECONDS,
@@ -26,6 +28,7 @@ import {
   type Pick,
   SETUP_PENDING,
   istMinutes,
+  ledgerDays,
   morningPicks,
   nothingOnAlgotest,
   parseLive,
@@ -36,12 +39,13 @@ import {
 } from './deploy-plan.js';
 import { deployList, placements, staleExport } from './deploy-quantity.js';
 import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
+import { openLive } from './live-ready.js';
 import { hhmm, setupSheet } from './live-sheet.js';
-import { algotestLoginLocked } from './login-lock.js';
-import { redact, registerSecret } from './secrets.js';
+import { changedSinceUpload, readSavedList, savedListProblem } from './saved-list.js';
+import { redact } from './secrets.js';
 import { livePage } from './selectors.js';
 import { stopHeld } from './stop-hold.js';
-import { type Manifest, istToday } from './strategy-plan.js';
+import { type Manifest, istToday, owned, parseLedger, sha256 } from './strategy-plan.js';
 import { visibleWithin } from './wait.js';
 
 /**
@@ -73,22 +77,6 @@ import { visibleWithin } from './wait.js';
  * screenshots and alerts, and never clicks it.
  */
 
-const VIEWPORT = { width: 1440, height: 900 };
-
-/** The IST days of the deploy ledger's rows (each `{at, name, ok, ...}`); a bad line is skipped. */
-function ledgerDays(text: string): string[] {
-  const days: string[] = [];
-  for (const line of text.split('\n')) {
-    try {
-      const at = (JSON.parse(line) as { at?: unknown }).at;
-      if (typeof at === 'string') days.push(istToday(new Date(at)));
-    } catch {
-      // a torn last line, or a blank one
-    }
-  }
-  return days;
-}
-
 function entryOf(doc: unknown): number {
   const s = (doc as { strategy?: { EntryIndicators?: { Value?: unknown[] } } }).strategy;
   const node = s?.EntryIndicators?.Value?.[0] as
@@ -99,16 +87,16 @@ function entryOf(doc: unknown): number {
   return p.Hour * 60 + p.Minute;
 }
 
-async function readLive(page: Page, opts: { brokers?: boolean } = {}): Promise<LiveState> {
-  await page.goto(`${BASE_URL}/live`, { waitUntil: 'domcontentloaded' });
+async function readLive(
+  page: Page,
+  site: Site,
+  opts: { brokers?: boolean } = {},
+): Promise<LiveState> {
+  await openLive(page, `${site.url}/live`);
   await livePage.header(page).waitFor({ timeout: 30_000 });
   await livePage.anyRowCount(page).waitFor({ timeout: 30_000 });
   // the broker count renders after the rows; not shown in time = unread (planDeploy refuses)
-  if (opts.brokers)
-    await livePage
-      .brokerCount(page)
-      .waitFor({ timeout: 20_000 })
-      .catch(() => undefined);
+  if (opts.brokers) await livePage.brokerCountLoaded(page, 20_000).catch(() => undefined);
   return parseLive(await page.evaluate(() => document.body.innerText));
 }
 
@@ -116,8 +104,13 @@ async function readLive(page: Page, opts: { brokers?: boolean } = {}): Promise<L
 class TooLate extends Error {}
 
 /** What /live shows for `name` after a stop, so nobody deploys it twice by hand. */
-async function deployedState(page: Page, name: string, before: number): Promise<string> {
-  const now = await readLive(page)
+async function deployedState(
+  page: Page,
+  site: Site,
+  name: string,
+  before: number,
+): Promise<string> {
+  const now = await readLive(page, site)
     .then((s) => s.rows.find((r) => r.name === name)?.deployed)
     .catch(() => undefined);
   return now === undefined
@@ -129,6 +122,7 @@ async function deployedState(page: Page, name: string, before: number): Promise<
 
 async function deployOne(
   page: Page,
+  site: Site,
   pick: Pick,
   lots: ReadonlyMap<Broker, number>,
 ): Promise<string> {
@@ -136,7 +130,7 @@ async function deployOne(
   const brokers = [...lots.keys()];
   await setupSheet(page, pick);
 
-  const before = (await readLive(page)).rows.find((r) => r.name === name)?.deployed ?? 0;
+  const before = (await readLive(page, site)).rows.find((r) => r.name === name)?.deployed ?? 0;
   // The plan checked the time at login; setting up may have taken a while, so check again.
   const left = secondsUntil(pick.entry);
   if (left < ACTIVATE_LEAD_SECONDS)
@@ -153,7 +147,7 @@ async function deployOne(
       : '(nothing opened)';
     const text = raw.replace(/\s+/g, ' ').slice(0, 200);
     throw new Error(
-      `Activate did not open the broker sheet: ${text}. ${await deployedState(page, name, before)}`,
+      `Activate did not open the broker sheet: ${text}. ${await deployedState(page, site, name, before)}`,
     );
   }
   await tickBrokers(sheet, lots);
@@ -162,9 +156,11 @@ async function deployOne(
     await sheet.waitFor({ state: 'hidden', timeout: 15_000 });
     throw new TooLate('TOO LATE: its entry minute came while choosing brokers, not activated');
   }
+  // the page may have changed a tick or a number since: read both once more before Activate
+  await assertSheet(sheet, lots);
   const go = livePage.brokerSheetActivate(sheet);
   const label = (await go.innerText()).trim();
-  if (label !== `Activate on ${brokers.length} Broker${brokers.length === 1 ? '' : 's'}`)
+  if (!activateLabelIsFor(label, brokers.length))
     throw new Error(
       `the broker sheet's button reads "${label}", expected ${brokers.length} broker(s)`,
     );
@@ -177,14 +173,14 @@ async function deployOne(
     const raw = await popup.innerText({ timeout: 1_000 }).catch(() => '(text not readable)');
     const text = raw.replace(/\s+/g, ' ').slice(0, 200);
     throw new Error(
-      `the broker sheet's Activate opened something not yet seen, not confirmed: ${text}. ${await deployedState(page, name, before)}`,
+      `the broker sheet's Activate opened something not yet seen, not confirmed: ${text}. ${await deployedState(page, site, name, before)}`,
     );
   }
   // /live may lag the sheet: read it back up to three times before calling it a failure
   let after = before;
   for (let i = 0; i < 3 && after !== before + brokers.length; i++) {
     if (i) await page.waitForTimeout(3_000);
-    after = (await readLive(page)).rows.find((r) => r.name === name)?.deployed ?? 0;
+    after = (await readLive(page, site)).rows.find((r) => r.name === name)?.deployed ?? 0;
   }
   if (after !== before + brokers.length)
     throw new Error(
@@ -206,6 +202,8 @@ interface Values {
   setup: boolean;
   morning: boolean;
   headed: boolean;
+  /** by hand: only this AlgoTest site (`algotest` | `shoonya`) */
+  site?: string | undefined;
 }
 
 async function main(): Promise<number> {
@@ -219,8 +217,13 @@ async function main(): Promise<number> {
       setup: { type: 'boolean', default: false },
       morning: { type: 'boolean', default: false },
       headed: { type: 'boolean', default: false },
+      site: { type: 'string' },
     },
   }).values as Values;
+  if (values.site && values.site !== 'algotest' && values.site !== 'shoonya') {
+    console.error('--site algotest | shoonya');
+    return 64;
+  }
   if (existsSync('.env')) process.loadEnvFile('.env');
   if ([values.setup, values.check, values.morning].filter(Boolean).length > 1) {
     console.error('--setup, --check and --morning do not go together');
@@ -244,9 +247,10 @@ async function main(): Promise<number> {
   // are read once. A deploy fails closed when they cannot be read (readAutomation throws); the 15:35
   // check fails open (it runs), since it only reads /live and is the safety net.
   let automation: Automation | null = null;
+  const session = sessionFor(Boolean(values.setup));
   try {
     // BL-211: the lists as they stand on the session worked on: tomorrow's for the evening setup
-    automation = await automationForSession(sessionFor(Boolean(values.setup)));
+    automation = await automationForSession(session);
   } catch (error) {
     if (!values.check) throw error;
     console.error(`automation settings unreadable (${String(error)}): the check runs anyway`);
@@ -256,17 +260,78 @@ async function main(): Promise<number> {
       console.log(`Automated deployment is off (${describeSource(automation)}): nothing deployed`);
       return 0;
     }
+  }
+  // Each AlgoTest site is its own account: its rows' lists, its login, its ledgers. With settings
+  // that cannot be read, the check still runs on every site in use.
+  const runs: Array<{ site: Site; automation: Automation | null }> = automation
+    ? algotestSites(automation, session)
+    : algotestSites(DEFAULT_AUTOMATION, session).map(({ site }) => ({ site, automation: null }));
+  let worst = 0;
+  for (const run of runs) {
+    if (values.site && values.site !== run.site.key) continue;
+    // by hand with --latest / --dir: the sites whose rows upload a list; none = algotest.in
+    if (
+      !values['from-settings'] &&
+      !values.site &&
+      runs.length > 1 &&
+      !(await handSite(values, runs, run.site))
+    )
+      continue;
+    // one site's trouble never keeps the other from its list
+    const code = await runSite(values, run.site, run.automation, automation).catch(
+      async (error) => {
+        const text = `❌ ${run.site.name}: ${describe(error)}`;
+        console.error(text);
+        if (values.apply || values.check)
+          await sendText(readTelegramConfig(), redact(text), 'broker.algotest').catch(
+            () => undefined,
+          );
+        return 1;
+      },
+    );
+    worst = Math.max(worst, code);
+  }
+  return worst;
+}
+
+/** Is `site` one a hand run (`--latest` / `--dir`, no `--site`) is about? */
+async function handSite(
+  values: Values,
+  runs: ReadonlyArray<{ site: Site; automation: Automation | null }>,
+  site: Site,
+): Promise<boolean> {
+  const book =
+    values.latest ??
+    (
+      JSON.parse(
+        await readFile(join(resolve(values.dir ?? ''), 'manifest.json'), 'utf8'),
+      ) as Manifest
+    ).book;
+  const holding = runs.filter(
+    (r) => r.automation && (uploadBooks(r.automation, 'algotest') as string[]).includes(book),
+  );
+  return holding.length ? holding.some((r) => r.site.key === site.key) : site.key === MAIN_SITE.key;
+}
+
+/** One site: every export folder its rows call for. `whole` is the settings with every row. */
+async function runSite(
+  values: Values,
+  site: Site,
+  automation: Automation | null,
+  whole: Automation | null,
+): Promise<number> {
+  if (values.apply && automation) {
     // BL-140 Phase 4: the deployer only checks the sheet's multiplier, never sets it
     const refusal = algotestMultiplierRefusal(automation);
     if (refusal) {
-      console.log(`${refusal} (${describeSource(automation)})`);
+      console.log(`${site.name}: ${refusal} (${describeSource(automation)})`);
       return 0;
     }
   }
   const dirs = await exportDirs(values, automation);
   if (dirs === null) return 64;
   if (dirs.length === 0) {
-    console.log('no AlgoTest row in Settings › Automation uploads a list: nothing to do');
+    console.log(`${site.name}: no row in Settings › Automation uploads a list: nothing to do`);
     return 0;
   }
   let worst = 0;
@@ -279,7 +344,7 @@ async function main(): Promise<number> {
       if (values.apply && !values.check) worst = Math.max(worst, 1);
       continue;
     }
-    worst = Math.max(worst, await runDir(dir.dir, values, automation));
+    worst = Math.max(worst, await runDir(dir.dir, values, site, automation, whole));
   }
   return worst;
 }
@@ -337,7 +402,13 @@ async function exportDirs(
 }
 
 /** One export folder: set up, check, activate or deploy its picks (one AlgoTest login each). */
-async function runDir(dir: string, values: Values, automation: Automation | null): Promise<number> {
+async function runDir(
+  dir: string,
+  values: Values,
+  site: Site,
+  automation: Automation | null,
+  whole: Automation | null,
+): Promise<number> {
   const manifest = JSON.parse(
     await readFile(join(resolve(dir), 'manifest.json'), 'utf8'),
   ) as Manifest;
@@ -376,7 +447,7 @@ async function runDir(dir: string, values: Values, automation: Automation | null
   }
   if ((values.apply || values.check) && automation && !values.setup) {
     const uploads = uploadBooks(automation, 'algotest');
-    const ledger = join(resolve(dir), '..', '..', 'deploy-ledger.jsonl');
+    const ledger = join(resolve(dir), '..', '..', siteFile(site, 'deploy-ledger.jsonl'));
     const nothing = nothingOnAlgotest(
       uploads,
       manifest.book,
@@ -385,7 +456,7 @@ async function runDir(dir: string, values: Values, automation: Automation | null
       today,
     );
     if (nothing) {
-      console.log(`${nothing} (${describeSource(automation)}); AlgoTest not logged in`);
+      console.log(`${site.name}: ${nothing} (${describeSource(automation)}); not logged in`);
       // An AlgoTest row uploading another list is deployed by no job: say so, never silently
       // (under --from-settings every uploaded book gets its own run, so there is no "other").
       const other =
@@ -428,10 +499,39 @@ async function runDir(dir: string, values: Values, automation: Automation | null
     deploying && values.morning && automation && automation.version > 0
       ? staleExport(manifest.settings_version, automation.version)
       : null;
-  const place = placements(manifest, morning.kept, brokers);
-  const refusal = stale ?? (deploying ? place.problem : null);
+  // BL-209: a split export's layout depends on every account trading the list, so it is worked out
+  // over all of them and then cut to this site's
+  const everyone = whole ? algotestDeployBrokers(whole, manifest.book as Book) : brokers;
+  const place = placements(manifest, morning.kept, everyone.length ? everyone : brokers);
+  for (const b of [...place.byBroker.keys()]) if (!brokers.includes(b)) place.byBroker.delete(b);
+  // what Telegram sent is what trades: an export holding anything else activates nothing
+  const otherList = values.morning
+    ? savedListProblem(
+        await readSavedList(process.env.TRADING_DATA_ROOT, manifest.day),
+        manifest.book,
+        manifest.day,
+        manifest.strategies,
+      )
+    : null;
+  if (otherList && !deploying) console.error(otherList);
+  // the same name with other content: the morning top-up never replaces, so do not activate it
+  let oldCopy: string | null = null;
+  const uploads = join(resolve(dir), '..', '..', siteFile(site, 'ledger.jsonl'));
+  if (values.morning && existsSync(uploads)) {
+    const files = await Promise.all(
+      morning.kept.map(async (s) => ({
+        name: s.name,
+        sha: sha256(await readFile(join(resolve(dir), s.file), 'utf8')),
+      })),
+    );
+    const changed = changedSinceUpload(owned(parseLedger(await readFile(uploads, 'utf8'))), files);
+    if (changed.length)
+      oldCopy = `AlgoTest holds other content than today's export for ${changed.join(', ')} (delete those copies and upload again); nothing activated`;
+  }
+  if (oldCopy && !deploying) console.error(oldCopy);
+  const refusal = stale ?? (deploying ? (otherList ?? oldCopy ?? place.problem) : null);
   if (refusal) {
-    const text = `⚠️ AlgoTest ${manifest.book.toUpperCase()} for ${manifest.day}: ${refusal}`;
+    const text = `⚠️ ${site.name} ${manifest.book.toUpperCase()} for ${manifest.day}: ${refusal}`;
     console.error(text);
     if (values.morning)
       await sendText(readTelegramConfig(), text, 'broker.algotest').catch(() => undefined);
@@ -452,13 +552,11 @@ async function runDir(dir: string, values: Values, automation: Automation | null
     picks.push({ name: s.name, entry: entryOf(doc) });
   }
 
-  const phone = process.env.ALGOTEST_PHONE?.trim();
-  const password = process.env.ALGOTEST_PASSWORD?.trim();
-  if (!phone || !password) {
-    console.error('ALGOTEST_PHONE / ALGOTEST_PASSWORD missing from .env');
+  const missing = missingCredentials(site);
+  if (missing.length) {
+    console.error(`${missing.join(' / ')} missing from .env`);
     return 1;
   }
-  registerSecret(password);
   const what = values.setup
     ? `setup for ${manifest.day}`
     : values.check
@@ -466,19 +564,17 @@ async function runDir(dir: string, values: Values, automation: Automation | null
       : values.morning
         ? 'morning activation'
         : 'deploy';
-  const label = `AlgoTest ${manifest.book.toUpperCase()} ${what}${values.setup ? '' : ` ${today}`}`;
+  const label = `${site.name} ${manifest.book.toUpperCase()} ${what}${values.setup ? '' : ` ${today}`}`;
   const browser = await chromium.launch({ headless: !values.headed });
-  const page = await (
-    await browser.newContext({ viewport: VIEWPORT, locale: 'en-IN', timezoneId: 'Asia/Kolkata' })
-  ).newPage();
-  page.setDefaultTimeout(20_000);
+  let opened: Page | null = null;
   const lines: string[] = [];
   let failed = false;
 
   try {
-    await algotestLoginLocked(page, { phone: normalizePhone(phone), password }, 'strategy-deploy');
+    const { page } = await openAlgotest(browser, site, 'strategy-deploy');
+    opened = page;
     // setting up needs no broker; the deploy and the 15:35 check read the count
-    const live = await readLive(page, { brokers: !values.setup });
+    const live = await readLive(page, site, { brokers: !values.setup });
     if (values.setup) {
       const p = planSetup(picks, live);
       if (p.deployed.length) lines.push(`already deployed, left alone: ${p.deployed.join(', ')}`);
@@ -490,7 +586,7 @@ async function runDir(dir: string, values: Values, automation: Automation | null
         for (const pick of p.setup) {
           try {
             const outcome = await setupSheet(page, pick);
-            const row = (await readLive(page)).rows.find((r) => r.name === pick.name);
+            const row = (await readLive(page, site)).rows.find((r) => r.name === pick.name);
             if (!row || row.status === SETUP_PENDING)
               throw new Error(`still "${row?.status ?? 'not listed'}" after saving the sheet`);
             lines.push(
@@ -551,10 +647,10 @@ async function runDir(dir: string, values: Values, automation: Automation | null
       failed = p.refused !== null || p.tooLate.length + p.missing.length + p.noSlot.length > 0;
       console.log(`${label}${values.apply ? '' : ' (dry run)'}\n${lines.join('\n')}`);
       if (values.apply) {
-        const ledger = join(resolve(dir), '..', '..', 'deploy-ledger.jsonl');
+        const ledger = join(resolve(dir), '..', '..', siteFile(site, 'deploy-ledger.jsonl'));
         for (const pick of p.deploy) {
           try {
-            const verdict = await deployOne(page, pick, lotsOf(pick.name));
+            const verdict = await deployOne(page, site, pick, lotsOf(pick.name));
             lines.push(`✅ ${pick.name}: ${verdict}`);
             await appendFile(
               ledger,
@@ -579,14 +675,14 @@ async function runDir(dir: string, values: Values, automation: Automation | null
   } catch (error) {
     failed = true;
     lines.push(`❌ ${describe(error)}`);
-    await safeScreenshot(page, 'deploy-fatal');
+    if (opened) await safeScreenshot(opened, 'deploy-fatal');
   } finally {
     await browser.close().catch(() => undefined);
   }
 
   if (values.apply || (values.check && failed)) {
     const head = failed
-      ? `⚠️ ${label}: check AlgoTest ${values.setup ? 'before the morning' : 'now'}`
+      ? `⚠️ ${label}: check ${site.url}/live ${values.setup ? 'before the morning' : 'now'}`
       : `✅ ${label}`;
     await sendText(
       readTelegramConfig(),

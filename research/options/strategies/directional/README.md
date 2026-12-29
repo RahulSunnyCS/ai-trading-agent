@@ -61,7 +61,7 @@ rules. Figures from the tail-gated second selection and the Buy 60 % day-stop cu
 | [Overall MTM stop](mtm-sl.md) | Tested | The ₹3,000 stop costs more than it saves; net rises with the stop up to ₹4,000, the grid edge |
 | [Trail](trail.md) | Descriptive | Helps only with a 30% leg stop; mixed elsewhere |
 | [Re-entry](re-entry.md) | Descriptive | COST ×2 is net-neutral after charges with a slightly smaller drawdown |
-| [Stop-and-reverse](stop-and-reverse.md) | Tested | Killed (BL-186): buying the stopped option earns on its own, but the book loses the RE COST re-sale and draws down deeper; a cheaper ₹50 long and a re-sale toggle (Amendment 1) change nothing |
+| [Stop-and-reverse](stop-and-reverse.md) | Tested | Killed (BL-186): buying the stopped option earns on its own, but the book loses the RE COST re-sale and draws down deeper; a cheaper ₹50 long and a re-sale toggle (Amendment 1) change nothing; a ₹50 cover closed at the re-sale with the overall stop ₹3k–₹7k (BL-240) loses ₹142–229 a day against the plain stop |
 | [Exit time](exit-time.md) | Descriptive | 15:28 is clearly best after charges (₹136 a day vs ₹62 at 15:10) |
 | [Session split](session-split.md) | Tested | One morning Dir closed at 13:00 plus one afternoon Dir is a wash with a deeper drawdown under Adaptive (BL-184); the morning half is the problem, the afternoon Dir alone nearly matches the whole day |
 | [Days to expiry](days-to-expiry.md) | Descriptive | NIFTY strong at 0–1 days, negative 6 days out; SENSEX peaks 2 days out; within noise |
@@ -71,6 +71,8 @@ rules. Figures from the tail-gated second selection and the Buy 60 % day-stop cu
 | [Restart after a cut](restart.md) | Tested | Killed (BL-105); a SENSEX morning lead is unregistered |
 | [Roll the decayed leg](roll.md) | Tested | Killed (BL-105): 0 of 336 settings pass; bounded risk, no edge |
 | [MCX commodity options (evening)](mcx-commodities.md) | Tested | One pass: gold mini, expiry week, 18:00 ITM1 SL21 cost×1 to close (₹1,606 a session on the test year, after charges); crude, gas and silver failed (BL-218) |
+| [Trend-aligned range break (one leg)](trend-range-break.md) | Tested | Killed (BL-221): the hourly-trend gate beats the ungated break by ₹114 a day [−36, +262] but the rule earns ₹24 a day against the base Dir's ₹77; buying and ITM2 lose; no cell passes |
+| [Trend-side wide stop](trend-side-stop.md) | Tested | Killed (BL-222): trend-side leg at 50% beats 50% on both legs by ₹271 a day [+91, +446] but not the picks as they are (+₹34 [−118, +191]); works on up-trend days (+₹158), loses on down-trend days (−₹70) |
 
 ## Across strategies
 

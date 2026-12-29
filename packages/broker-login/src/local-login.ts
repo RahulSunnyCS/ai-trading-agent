@@ -25,8 +25,10 @@ import {
   kiteDue,
   kiteResult,
   loginEnv,
+  nextParts,
   parsePart,
   partEnv,
+  runLimitMinutes,
   secretsReminder,
 } from './local-login-plan.js';
 import { registerSecret } from './secrets.js';
@@ -65,7 +67,6 @@ import { waitForNextWindow } from './totp.js';
 
 const execFileP = promisify(execFile);
 const WORKFLOW = 'daily-broker-login.yml';
-const RUN_LIMIT_MS = 40 * 60_000;
 
 async function gh(args: string[]): Promise<string> {
   const { stdout } = await execFileP('gh', args, { timeout: 60_000 });
@@ -76,7 +77,7 @@ function utcDay(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function runMain(env: LoginEnv, resultFile: string): Promise<number> {
+async function runMain(env: LoginEnv, resultFile: string, part: LoginPart): Promise<number> {
   return new Promise((resolve) => {
     const child = spawn('node_modules/.bin/tsx', ['src/main.ts'], {
       stdio: 'inherit',
@@ -91,7 +92,7 @@ async function runMain(env: LoginEnv, resultFile: string): Promise<number> {
         GITHUB_RUN_ID: '',
       },
     });
-    const timer = setTimeout(() => child.kill('SIGTERM'), RUN_LIMIT_MS);
+    const timer = setTimeout(() => child.kill('SIGTERM'), runLimitMinutes(part) * 60_000);
     child.on('exit', (code) => {
       clearTimeout(timer);
       resolve(code ?? 1);
@@ -257,15 +258,12 @@ async function loginBrokers(
   }
   const statusFile = join(dirname(settingsPath()), 'broker-login', `${day}.json`);
   // The file holds each part's own body under `parts` and the parts combined at the top level (what
-  // the 09:00 summary and the morning message read); a part run again replaces only its own.
+  // the 09:00 summary and the morning message read); a part run again replaces only its own, a whole login (no `--part`) all.
   const status = async (body: PartBody) => {
     if (dryRun) return;
     const kite = await kitePending;
     const before = await readStatus(statusFile);
-    const parts = {
-      ...((before?.parts as Record<string, PartBody> | undefined) ?? {}),
-      [part]: body,
-    };
+    const parts = nextParts(before?.parts as Record<string, PartBody> | undefined, part, body);
     const keptKite = kite ?? (before?.kite as BrokerResult | undefined);
     await mkdir(dirname(statusFile), { recursive: true });
     await writeFile(
@@ -287,12 +285,12 @@ async function loginBrokers(
     if (dryRun) return 0;
     // the first part already handed the whole login to GitHub
     if (part === 'algotest') {
-      const earlier = (await readStatus(statusFile))?.fallback as { parts?: string[] } | undefined;
+      const earlier = (await readStatus(statusFile))?.fallback as PartBody['fallback'];
       if (earlier?.parts?.includes('all')) {
         console.log(
           'the whole login was handed to GitHub by the Quantiply part: nothing to do here',
         );
-        await status({ ok: false, note: 'handed to GitHub with the Quantiply part' });
+        await status({ ok: false, fallback: earlier });
         return 1;
       }
     }
@@ -364,10 +362,12 @@ async function loginBrokers(
   if (part === 'quantiply') await waitForNextWindow();
 
   const resultFile = join(tmpdir(), `broker-login-${process.pid}.json`);
-  const code = await runMain(asked, resultFile);
+  const code = await runMain(asked, resultFile, part);
   // The Quantiply switch-on logs in again a moment after this step (its own session, the account's
   // TOTP stamp): its first code must come from a later window than the one typed here.
   if (part === 'quantiply' && asked.QUANTIPLY_LOGIN === 'on') await waitForNextWindow();
+  // the same after Quantiply · Shoonya's login, whose switch-on is the chain's next step
+  if (part === 'algotest' && asked.QUANTIPLY_BROKERS) await waitForNextWindow();
   let result: LoginResult | null = null;
   if (existsSync(resultFile)) {
     try {

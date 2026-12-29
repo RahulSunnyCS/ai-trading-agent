@@ -1981,9 +1981,12 @@ def _run_broad(
     *,
     top_sector_weight: float | None = None,
     tax: TaxRules | None = None,
+    extension_exit: float | None = None,
+    extension_action: Literal["sell", "trim"] = "sell",
 ) -> broad.BroadBacktestResult:
-    """`top_sector_weight` (None = the request's `broad_top_sector_weight`) and `tax` are for
-    research scripts (BL-116, after-tax runs); the API's own Broad requests leave both unset."""
+    """`top_sector_weight` (None = the request's `broad_top_sector_weight`), `tax` and the BL-233
+    extension exit are for research scripts (BL-116, after-tax runs, BL-233); the API's own Broad
+    requests leave them unset."""
     if top_sector_weight is None:
         top_sector_weight = req.broad_top_sector_weight
     if top_sector_weight != 1.0 and req.broad_category_mode != "on":
@@ -2055,6 +2058,8 @@ def _run_broad(
         lc_locked=lc_locked,
         top_sector_weight=top_sector_weight,
         tax=tax,
+        extension_exit=extension_exit,
+        extension_action=extension_action,
     )
 
 
@@ -2602,7 +2607,7 @@ def _broad_sentinel_run(
     rule it has: rebalance cadence and phase, sell_every_week, signal delay, the price ceiling,
     the 52-week-low guard, circuit locks. Returns the outcome and that decision week.
 
-    `ahead` (BL-051, the 14:15 orders): decide the week AFTER the newest stored one, on a flat
+    `ahead` (BL-051, the order-day orders): decide the week AFTER the newest stored one, on a flat
     copy of the newest week's prices. With a signal delay of 1 its ranks are the stored week's
     real ones, so which names are bought and sold is exact before that Friday's data exists;
     what reads that week's own prices (cap trims, the price ceiling, circuit locks, the 52-week
@@ -2692,6 +2697,7 @@ def _broad_engine_signal(
     run: tuple[broad.BroadBacktestResult, pd.Timestamp] | None = None,
     *,
     ahead: bool = False,
+    with_slices: bool = False,
 ) -> dict:
     """This week's Broad signal as the engine itself would trade it (BL-010 Phase 6): same shape
     as `analysis.latest_signal` (`week`, `rows`, `explain`), plus `target_weights`, the model's
@@ -2753,8 +2759,12 @@ def _broad_engine_signal(
     if req.signal_delay:
         explain += f" With a {req.signal_delay}-week signal delay, the ranks shown are that old."
     equity = result.equity.loc[:week]
+    extra: dict = {}
+    if with_slices:  # BL-236: what a rebalancing lot copies (never stored or journalled)
+        extra = _equal_split_recipe(req, result, acted, ranks, week)
     return analysis._clean(
         {
+            **extra,
             "week": week,
             "rows": rows,
             "explain": explain,
@@ -2779,6 +2789,38 @@ def _broad_engine_signal(
             },
         }
     )
+
+
+def _equal_split_recipe(
+    req: BacktestRequest, result: Result, acted: pd.DataFrame, ranks: pd.Series, week: pd.Timestamp
+) -> dict:
+    """The week's equal split as the engine made it (BL-236): `slices` = each name it BUYs or ADDs
+    to -> the value it put in (the top category's pick at its extra weight is already in it), best
+    rank first; `keep` = the names its book holds after the week plus any name ranked inside the
+    exit rank (a held name the model never bought, like one bought by hand, stays only inside
+    it)."""
+    bought = acted[acted["action"].isin(["BUY", "ADD"])] if len(acted) else acted
+    slices = {
+        str(t.asset): float(t.value)
+        for t in sorted(
+            bought.itertuples(), key=lambda t: (pd.isna(t.rank), 0.0 if pd.isna(t.rank) else t.rank)
+        )
+        if float(t.value) > 0
+    }
+    book = {n for n in _model_holdings_or_idle(result, week) if n not in (IDLE, CASH)}
+    # what the engine sold this week is gone, whatever rank the stock still has
+    sold = (
+        {str(t.asset) for t in acted.itertuples() if str(t.action) == "SELL"}
+        if len(acted)
+        else set()
+    )
+    inside = {str(n) for n, r in ranks.items() if pd.notna(r) and r <= req.broad_category_exit_rank}
+    return {
+        "slices": slices,
+        "keep": sorted((book | inside) - sold),
+        "max_position": req.max_position,
+        "cap_band": req.cap_band,
+    }
 
 
 def rebalance_preview(req: RebalanceRequest, *, now: datetime | None = None) -> dict:
@@ -3323,6 +3365,18 @@ def _journal_view(week: str | None) -> dict:
     }
 
 
+def _with_since_start(cards: list[dict]) -> list[dict]:
+    """Each card's `since_start` (return and worst fall of the favourite's lots put in as yours
+    were, `since_start.py`), from the file the Friday rules job stores; None where there is none."""
+    from . import since_start
+
+    stored = since_start.load(this_week.state_dir())
+    items = (stored or {}).get("items", {})
+    for card in cards:
+        card["since_start"] = items.get(card["id"])
+    return cards
+
+
 def _week_view(week: str | None) -> dict:
     """GET /api/week (BL-051): every favourite's signal for one week, from the journal, and the
     headline's message. Defaults to the latest Friday on or before today."""
@@ -3357,8 +3411,8 @@ def _week_view(week: str | None) -> dict:
         "weeks": weeks,
         "paper_start": start,
         "first_week": start == selected,
-        "favourites": this_week.week_view(
-            selected, rows, prior, favourites, groups, start_week=start
+        "favourites": _with_since_start(
+            this_week.week_view(selected, rows, prior, favourites, groups, start_week=start)
         ),
         "message": this_week.message_for(this_week.load_messages(this_week.state_dir()), selected),
     }
@@ -3459,11 +3513,13 @@ def _orders_signal(
         ranking = _broad_ranking(req)
         if all(ranking is not seen for seen in rankings):
             rankings.append(ranking)
+        if problem := _incomplete_data(ranking):
+            return None, "unavailable", problem, None
         last = ranking.prices.index[-1].normalize()
         if last >= target_week.normalize():
-            signal, kind = _broad_engine_signal(req), "final"
+            signal, kind = _broad_engine_signal(req, with_slices=True), "final"
         elif last == (target_week - pd.Timedelta(days=7)).normalize() and req.signal_delay >= 1:
-            signal, kind = _broad_engine_signal(req, ahead=True), "exact"
+            signal, kind = _broad_engine_signal(req, ahead=True, with_slices=True), "exact"
         elif req.signal_delay < 1:
             return (
                 None,
@@ -3501,15 +3557,63 @@ def _strategy_symbols(
     rankings: list[broad.UniverseRanking], as_of: date
 ) -> tuple[dict[str, float], dict[str, str]]:
     """Every name the strategy can hold, across its sleeves' rankings: its last stored price and
-    its Fyers symbol ("NSE:SBIN-EQ"; an atomic asset's is its trade ETF). Retired series-break
-    columns are not in it, so a held base symbol maps to the column the strategy trades now."""
+    its Fyers symbol ("NSE:SBIN-EQ"; an atomic asset's is its trade ETF). A name with no rank or
+    no price this week stays in it (`_held_columns`): it may be held, and has to be sold. Retired
+    series-break columns are not, so a held base symbol maps to the column the strategy trades
+    now."""
     stored: dict[str, float] = {}
     symbols: dict[str, str] = {}
     for ranking in rankings:
         prices, names = rebalance.persisted_broad_prices(ranking, as_of)
         stored.update(prices)
         symbols.update(names)
+    known = set(symbols.values())
+    for ranking in rankings:
+        for name, (symbol, price) in _held_columns(ranking).items():
+            if symbol not in known:
+                known.add(symbol)
+                symbols[name] = symbol
+                stored[name] = price
     return stored, symbols
+
+
+def _held_columns(ranking: broad.UniverseRanking) -> dict[str, tuple[str, float]]:
+    """Each stock's current column with its symbol and last known price, whatever its rank this
+    week. The current one is the column with prices to the newest week, else the one whose prices
+    stopped last (`stale_columns`: a series break's old column stops long before)."""
+    raw = ranking.raw_prices if ranking.raw_prices is not None else ranking.prices
+    newest = ranking.prices.index[-1]
+    best: dict[str, tuple[pd.Timestamp, str]] = {}
+    for name, base in ranking.column_to_base_symbol.items():
+        until = pd.Timestamp(ranking.stale_columns.get(name, newest))
+        if name in raw and (base not in best or until > best[base][0]):
+            best[base] = (until, name)
+    out = {}
+    for base, (_until, name) in best.items():
+        prices = raw[name].dropna()
+        if len(prices):
+            out[name] = (f"NSE:{base}-EQ", float(prices.iloc[-1]))
+    return out
+
+
+#: Orders are refused when the newest week ranks fewer than this share of the stocks it usually
+#: does (the median of the 12 weeks before): the week's prices were not all fetched, and a stock
+#: with no price reads as one to sell (128 were missing on 11 Dec 2026, 435 on 25 Dec).
+MIN_RANKED_SHARE = 0.9
+
+
+def _incomplete_data(ranking: broad.UniverseRanking) -> str | None:
+    """Why the newest stored week is too incomplete to decide on, or None."""
+    counts = ranking.global_ranks.notna().sum(axis=1)
+    if len(counts) < 13:
+        return None
+    usual, now = float(counts.iloc[-13:-1].median()), int(counts.iloc[-1])
+    if now >= MIN_RANKED_SHARE * usual:
+        return None
+    return (
+        f"The stock data for the week of {counts.index[-1]:%d %b} is incomplete: {now} stocks "
+        f"could be ranked, usually about {usual:.0f}. Run: mbt stocks sync"
+    )
 
 
 def _order_prices(
@@ -3556,29 +3660,30 @@ def _compute_orders(
     favourite: str | None = None,
     preview: bool = False,
     dry_run: bool = False,
+    week: date | None = None,
 ) -> dict:
     """The headline's orders for this Friday against the owner's holdings (the paper portfolio
-    until money goes in), saved to `momentum_orders`. The body of the 14:15 job and of the page's
-    "Make orders now". `start_fresh` plans from nothing held (paper capital all in cash), so every
-    target name is a buy: the first week of a new portfolio, not a change to last week's model.
+    until money goes in), saved to `momentum_orders`. The body of the order-day job and of the
+    page's "Make orders now". `start_fresh` plans from nothing held (paper capital all in cash), so
+    every target name is a buy: the first week of a new portfolio, not a change to last week's.
     `favourite` (an id or a name fragment) plans for that favourite instead of the headline.
 
-    `preview` (Your orders' "Preview for…", never the 14:15 job) writes nothing: no orders row, no
-    lot ledger event, no pending lot. It reads the catalog read-only only, and it plans the
+    `preview` (Your orders' "Preview for…", never the order-day job) writes nothing: no orders row,
+    no lot ledger event, no pending lot. It reads the catalog read-only, and it plans the
     favourite as ONE portfolio against the whole holdings snapshot, never lot by lot (the lots
     belong to the followed strategy; booking Kite's changes to them is the job's to do).
 
     `dry_run` (Friday's orders planned early, owner 2026-11-05) plans the headline exactly as the
     real run would, lot by lot included, and writes nothing to the catalog: no orders row, no lot
     event, no pending lot. The payload says `tentative` and `made_at`; `tentative_orders` keeps
-    it in the state dir for This week."""
+    it in `momentum_planned_orders` for This week and the order-day message."""
     from . import holdings_store, orders
     from .weekly import week_ending_on_or_before
 
     who = holdings_store.owner()
     today = datetime.now(IST).date()
-    # On a Friday this is that Friday; on any other day, the coming one.
-    target_week = pd.Timestamp(week_ending_on_or_before(today + timedelta(days=6)))
+    # On a Friday this is that Friday; on any other day, the coming one (`week` names another).
+    target_week = pd.Timestamp(week or week_ending_on_or_before(today + timedelta(days=6)))
     # The paper start Friday is the first week of the portfolio: nothing is held going into it.
     # An explicit ask for it needs the paper source; the automatic one never overrides real
     # holdings (a synced Fyers portfolio is what it is).
@@ -3795,58 +3900,132 @@ def _mark_tentative(payload: dict) -> dict:
     return payload
 
 
-TENTATIVE_FILE = "tentative_orders.json"
+def tentative_orders(save: bool = True, week: date | None = None) -> dict:
+    """A week's orders planned ahead (owner, 2026-11-05 and 2026-12-25): the headline's orders for
+    `week` (a Friday; default this or the coming one), planned exactly as the order day's run would
+    (the lots included), with no orders row, no lot booking and no pending lot. With `save`, kept in
+    `momentum_planned_orders` for This week and for the order-day message. The Friday-evening job
+    `momentum-next-orders` runs it for the next Friday, whose names that evening's ranks fix."""
+    from . import holdings_store
 
-
-def tentative_path() -> Path:
-    return this_week.state_dir() / TENTATIVE_FILE
-
-
-def tentative_orders(save: bool = True) -> dict:
-    """Friday's orders planned early (owner, 2026-11-05): the headline's orders for this or the
-    coming Friday, planned exactly as the 14:15 run would (the lots included) but written nowhere
-    in the catalog. With `save`, kept in the state dir (`TENTATIVE_FILE`, one file, replaced) for
-    This week and the Thursday message. The real Friday run is the one to place."""
-    payload = _compute_orders("tentative", dry_run=True)
+    payload = _compute_orders("tentative", dry_run=True, week=week)
     if "tentative" not in payload:  # no signal yet: still say when this was looked at
         _mark_tentative(payload)
     if save:
-        path = tentative_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(payload, default=str))
-        os.replace(tmp, path)
+        with open_catalog() as con:
+            who = holdings_store.owner()
+            kept = holdings_store.planned_for(con, who, payload["week"])
+            # a run that could plan nothing never replaces a plan already saved
+            if payload.get("plan") is not None or not (kept or {}).get("plan"):
+                holdings_store.save_planned(con, who, payload)
     return payload
 
 
 def read_tentative(week: str) -> dict | None:
-    """The saved tentative orders when they are for `week` (an ISO Friday), else None."""
-    path = tentative_path()
+    """The orders planned ahead for `week` (an ISO Friday), or None."""
+    from . import holdings_store
+
     try:
-        payload = json.loads(path.read_text())
-    except (OSError, ValueError):
+        with read_catalog() as con:
+            return holdings_store.planned_for(con, holdings_store.owner(), week)
+    except (FileNotFoundError, duckdb.CatalogException):  # no catalog / table yet
         return None
-    return payload if isinstance(payload, dict) and payload.get("week") == week else None
 
 
-def _tentative_message(payload: dict) -> Notification:
-    """The Thursday 18:30 Telegram: the 14:15 message's body under a tentative heading; never
-    'action required', since nothing is to be placed yet."""
+def _or_none(read, *args):
+    """`read(*args)`, or None if it fails: an extra line must never hold back the week's message."""
+    try:
+        return read(*args)
+    except Exception:  # noqa: BLE001 - a busy catalog, an unreadable file
+        logging.getLogger(__name__).warning("left out of the message", exc_info=True)
+        return None
+
+
+def _trade_sides(payload: dict | None) -> dict[str, str]:
+    """`{name: "BUY" | "SELL"}` of the orders in `payload` (one per stock)."""
+    rows = ((payload or {}).get("plan") or {}).get("rows", [])
+    return {
+        r["symbol"]: "SELL" if r["action"] in ("SELL", "TRIM") else "BUY"
+        for r in rows
+        if r["quantity"]
+    }
+
+
+def _rule_lines() -> list[str]:
+    """The owner's live-money rules that were hit at the last Friday check, one line each. The
+    check sends no message of its own (owner, 2026-12-25)."""
+    from . import live_rules
+
+    last = live_rules.load_last(this_week.state_dir())
+    if not last or not last.get("breached"):
+        return []
+    hit = [f for f in last.get("findings", []) if f.get("needs_you")]
+    return [
+        f"🔔 Live-money rule: {f['title']}. {f.get('action') or f.get('detail') or ''}".strip()
+        for f in hit
+    ] or [f"🔔 Live-money rule: {last.get('title')}"]
+
+
+def order_day_message(payload: dict) -> Notification:
+    """The one Momentum Telegram of the week (owner, 2026-12-25), on the order day's morning: the
+    orders sized on that morning's Kite, what changed from the plan saved the Friday before, and a
+    live-money rule that was hit."""
     note = _orders_message(payload)
-    head = payload.get("headline", {}).get("name", "Momentum")
-    week = pd.Timestamp(payload["week"])
-    made = payload.get("made_at")
-    when = f"{pd.Timestamp(made):%a %H:%M}" if made else "now"
-    first = (
-        f"Tentative, planned {when}: the names are fixed by last Friday's ranks; share counts "
-        "follow Friday's prices and cash. The 14:15 run on Friday is the one to place."
-    )
+    now = datetime.now(IST)
+    lines = [note.body]
+    planned = _or_none(read_tentative, payload["week"])
+    if planned and planned.get("plan"):
+        was, now_sides = _trade_sides(planned), _trade_sides(payload)
+        made = pd.Timestamp(planned["made_at"])
+        if was == now_sides:
+            lines.append(f"Same stocks as decided on {made:%a %d %b}.")
+        else:
+            added = [f"{side} {n}" for n, side in now_sides.items() if was.get(n) != side]
+            gone = [f"{side} {n}" for n, side in was.items() if now_sides.get(n) != side]
+            lines.append(
+                f"Changed since the plan of {made:%a %d %b}: "
+                + "; ".join(
+                    part
+                    for part in (
+                        f"new {', '.join(added)}" if added else "",
+                        f"no longer {', '.join(gone)}" if gone else "",
+                    )
+                    if part
+                )
+            )
+    lines += _or_none(_rule_lines) or []
     return Notification(
         "momentum-orders",
-        "warn" if note.severity in ("warn", "error") else "info",
-        f"Friday's orders (tentative) — {head} — {week:%d %b %Y}",
-        f"{first}\n{note.body}",
-        type=note.type,
+        note.severity,
+        f"Today's Momentum orders — {now:%a %d %b %Y}",
+        "\n".join(lines),
+        type="momentum.orders",
+    )
+
+
+def orders_problem_message(problem: str, week: str) -> Notification:
+    """The order day's message when the orders could not be made by the deadline: why, what to do,
+    and the plan saved the Friday before (its share counts are not today's)."""
+    lines = [
+        f"Not ready: {problem}",
+        "Fix it (Kite: Broker logins > Kite > Log in), then This week > Make orders now, "
+        "or: mbt orders run --send",
+    ]
+    planned = _or_none(read_tentative, week)
+    rows = [r for r in ((planned or {}).get("plan") or {}).get("rows", []) if r["quantity"]]
+    if rows:
+        made = pd.Timestamp(planned["made_at"])
+        lines.append(f"The plan saved on {made:%a %d %b}, not checked against today's Kite:")
+        lines += [f"  • {r['action']} {r['symbol']} {r['quantity']} sh" for r in rows]
+    else:
+        lines.append("No plan was saved for this week either.")
+    lines += _or_none(_rule_lines) or []
+    return Notification(
+        "momentum-orders",
+        "error",
+        f"Today's Momentum orders are not ready — {datetime.now(IST):%a %d %b %Y}",
+        "\n".join(lines),
+        type="momentum.orders",
     )
 
 
@@ -3858,6 +4037,52 @@ def _lot_label(name: str, week: str, start: str | None, rebalance: dict | None) 
     label = this_week.sleeve_label(name, week, start, rebalance) if start else None
     found = re.search(r"Friday (\d+) of \d+$", label or name)
     return f"Lot {found.group(1)}" if found else name
+
+
+def lot_rule() -> str:
+    """How a due lot that holds shares is rebalanced (BL-236, owner 2026-11-19): `equal` (the
+    default) trades what the sleeve's backtest trades that week; `target` is the BL-142 rule, an
+    order to the sleeve's end weights. `MOMENTUM_LOT_RULE=target` switches it back (read on each
+    call; the launchd Momentum API keeps the environment it started with, so restart it)."""
+    return (
+        "target"
+        if os.environ.get("MOMENTUM_LOT_RULE", "equal").strip().lower() == "target"
+        else "equal"
+    )
+
+
+def _lot_trades(planned: list[dict], base_of: dict[str, str]) -> dict[str, dict[str, float]]:
+    """What orders told each lot to trade: `{sleeve_id: {Kite symbol: signed shares}}`. A name the
+    strategy no longer has keeps its base symbol (KARURVYSYA#2 is KARURVYSYA on Kite)."""
+    out: dict[str, dict[str, float]] = {}
+    for lot in planned:
+        for row in (lot.get("plan") or {}).get("rows", []):
+            if row["quantity"]:
+                sign = -1 if row["action"] in ("SELL", "TRIM") else 1
+                base = base_of.get(row["symbol"], str(row["symbol"]).split("#")[0])
+                by_symbol = out.setdefault(lot["id"], {})
+                by_symbol[base] = by_symbol.get(base, 0.0) + sign * row["quantity"]
+    return out
+
+
+#: How far back a trade is matched to saved orders the ledger no longer keeps as its plan.
+EARLIER_PLAN_DAYS = 21
+
+
+def _earlier_plans(
+    con, who: str, group_id: str, today: date, base_of: dict[str, str]
+) -> list[dict[str, dict[str, float]]]:
+    """The saved orders of the last `EARLIER_PLAN_DAYS` as per-lot trades, newest first, less what
+    was booked since each was made (`lots.reconcile`'s `earlier`)."""
+    from . import holdings_store, lots
+
+    since = (today - timedelta(days=EARLIER_PLAN_DAYS)).isoformat()
+    events = lots.history(con, who, group_id)
+    found = [
+        lots.unbooked(_lot_trades(row.get("lots") or [], base_of), events, str(row["created_at"]))
+        for row in holdings_store.tradable_orders(con, who, group_id, since=since)
+    ]
+    return [plan for plan in found if plan]
 
 
 def _compute_lot_orders(
@@ -3921,6 +4146,11 @@ def _compute_lot_orders(
                 for k, v in sig.get("target_weights", {}).items()
                 if v > 0 and k not in cash_names
             },
+            # BL-236: what its backtest trades this week, for a due lot that holds shares.
+            "slices": sig.get("slices"),
+            "keep": sig.get("keep"),
+            "max_position": sig.get("max_position"),
+            "cap_band": sig.get("cap_band") or 0.0,
             # What the sleeve itself says to sell this week (a forced exit off its calendar).
             "exits": frozenset(
                 str(row["asset"])
@@ -3942,6 +4172,11 @@ def _compute_lot_orders(
             for sid, info in sleeves.items()
         }
         pending_id, planned_before = lots.pending_state(con, who, group_id)
+        planned_row = con.execute(
+            "SELECT updated_at FROM momentum_lot_state WHERE owner = ? AND group_id = ?",
+            [who, group_id],
+        ).fetchone()
+        planned_at = str(planned_row[0]) if planned_row and planned_row[0] else ""
         # What Kite still holds that is not a strategy name today (outside, excluded, or a name
         # that dropped out of the data) is never booked as sold.
         reconciled = lots.reconcile(
@@ -3951,11 +4186,22 @@ def _compute_lot_orders(
             allowed,
             planned=planned_before,
             ignore=kite_symbols - set(held),
+            # Orders made again replace the saved plan; the owner may have traded the ones before.
+            earlier=_earlier_plans(con, who, group_id, today, base_of),
+            # A move between lots is booked from a later day than the plan's: a run on the same
+            # day replans from the ledger, and would see the lots already moved.
+            book_transfers=bool(planned_at) and planned_at[:10] < today.isoformat(),
         )
         at = (synced or {}).get("synced_at") or datetime.now(IST).isoformat(timespec="seconds")
         if reconciled.events:
             if not dry_run:  # a tentative plan reads Kite's changes but books nothing
                 lots.append(con, who, group_id, reconciled.events, at)
+                if reconciled.settled:  # booked from the plan: drop it so it is not booked twice
+                    left = {
+                        sid: {s: q for s, q in p.items() if s not in reconciled.settled}
+                        for sid, p in planned_before.items()
+                    }
+                    lots.set_pending(con, who, group_id, pending_id, planned_at, left)
             ledger = lots.apply(ledger, reconciled.events)
         has_history = lots.funded(con, who, group_id)
 
@@ -3991,7 +4237,15 @@ def _compute_lot_orders(
         if info.get("fresh") and total > 0:
             kept = {k: v / total for k, v in kept.items()}
         info["target"] = kept
+        if info.get("slices"):  # the equal split spreads a gated name's slice over the rest
+            info["slices"] = {k: v for k, v in info["slices"].items() if k not in gated}
         premium_skipped.update({n: skips[n] for n in gated})
+
+    def equal_split(info: dict) -> dict[str, float] | None:
+        """The sleeve's slices when a rebalancing lot should copy its backtest (BL-236)."""
+        if lot_rule() != "equal" or info.get("fresh") or info.get("slices") is None:
+            return None
+        return info["slices"] if info.get("keep") is not None else None
 
     lot_inputs = [
         lots.Lot(
@@ -4005,6 +4259,10 @@ def _compute_lot_orders(
             info["exits"],
             sid in has_history,
             use_leftover=bool(info.get("fresh")),
+            slices=equal_split(info),
+            keep=frozenset(info["keep"]) if equal_split(info) is not None else None,
+            max_position=info.get("max_position"),
+            cap_band=float(info.get("cap_band") or 0.0),
         )
         for sid, info in sleeves.items()
     ]
@@ -4024,22 +4282,19 @@ def _compute_lot_orders(
         blocked=blocked_names,
     )
     # The next change in Kite belongs to the lots these orders name, and the rest to the lot due
-    # this Friday. Only a run on the Friday itself moves that, and only on a snapshot read today:
-    # a run on an old snapshot has not seen the Monday trades yet.
+    # this Friday. Only a run on the week's order day moves that (the Friday, or the session before
+    # a holiday Friday), and only on a snapshot read today: a run on an old snapshot has not seen
+    # the Monday trades yet. Its orders are still saved, so the owner's trades from them are
+    # matched later (`_earlier_plans`; 4 Dec 2026).
     synced_at = (synced or {}).get("synced_at") or ""
     fresh = synced_at[:10] == today.isoformat()
     due_ids = [sid for sid, info in sleeves.items() if info["due"]]
-    if today == target_week.date() and due_ids and fresh and not dry_run:
-        planned_now: dict[str, dict[str, float]] = {}
-        for lot in planned["lots"]:
-            for row in (lot["plan"] or {}).get("rows", []):
-                if row["quantity"] and row["symbol"] in base_of:
-                    sign = -1 if row["action"] in ("SELL", "TRIM") else 1
-                    by_symbol = planned_now.setdefault(lot["id"], {})
-                    base = base_of[row["symbol"]]
-                    by_symbol[base] = by_symbol.get(base, 0.0) + sign * row["quantity"]
+    if due_ids and fresh and not dry_run:
         with open_catalog() as con:
-            lots.set_pending(con, who, group_id, due_ids[0], at, planned_now)
+            if today >= holdings_store.order_day(con, target_week.date()):
+                lots.set_pending(
+                    con, who, group_id, due_ids[0], at, _lot_trades(planned["lots"], base_of)
+                )
     for lot in planned["lots"]:
         lot["fresh"] = bool(sleeves.get(lot["id"], {}).get("fresh"))
     net = lots.net_by_symbol(planned["plan"])
@@ -4093,7 +4348,7 @@ def _premium_skip_line(skip: dict) -> str:
 
 
 def _lot_orders_message(payload: dict, title: str) -> Notification:
-    """The 14:15 Telegram message for a group followed lot by lot."""
+    """The orders in words for a group followed lot by lot."""
     from . import orders
 
     holdings = payload["holdings"]
@@ -4117,19 +4372,25 @@ def _lot_orders_message(payload: dict, title: str) -> Notification:
             head += f" · ₹{lot['budget']:,.0f}"
         if lot.get("fresh"):
             head += " · fresh picks, equal weights"
+        elif lot.get("rule") == "equal":
+            head += " · what the strategy trades this week, split equally"
         if lot["status"] == "not due" and lot["next"]:
             head += f" · next {pd.Timestamp(lot['next']):%a %d %b}"
         lines.append(head)
-        for row in (plan or {}).get("rows", []):
-            if row["quantity"]:
-                traded = True
-                extra = " · leftover cash" if row.get("note") == orders.LEFTOVER_NOTE else ""
-                lines.append(
-                    f"  • {row['action']} {row['symbol']} {row['quantity']} sh "
-                    f"(₹{row['order_value']:,.0f}){extra}"
-                )
-            elif row["action"] in ("SKIP", "HOLD"):
-                lines.append(f"  · not traded: {row['symbol']} ({row['note'] or row['action']})")
+    # One order per stock (owner, 2026-11-23): the rows of the combined plan are already netted
+    # across the lots, so a stock two lots trade is listed once, for the difference.
+    if any(r["quantity"] or r["action"] in ("SKIP", "HOLD") for r in payload["plan"]["rows"]):
+        lines.append("Orders, one per stock (all lots together)")
+    for row in payload["plan"]["rows"]:
+        if row["quantity"]:
+            traded = True
+            extra = " · leftover cash" if orders.LEFTOVER_NOTE in row.get("note", "") else ""
+            lines.append(
+                f"  • {row['action']} {row['symbol']} {row['quantity']} sh "
+                f"(₹{row['order_value']:,.0f}){extra}"
+            )
+        elif row["action"] in ("SKIP", "HOLD"):
+            lines.append(f"  · not traded: {row['symbol']} ({row['note'] or row['action']})")
     for skip in payload.get("premium_skips") or []:
         lines.append(_premium_skip_line(skip))
     if payload["deposit_needed"] > 0:
@@ -4138,12 +4399,6 @@ def _lot_orders_message(payload: dict, title: str) -> Notification:
             f"(free cash ₹{payload.get('free_cash', 0):,.0f}, the new lot needs "
             f"₹{payload['lot_size']:,.0f})."
         )
-    if payload["net"]:
-        net = ", ".join(
-            f"{'BUY' if q > 0 else 'SELL'} {name} {abs(q)}"
-            for name, q in sorted(payload["net"].items())
-        )
-        lines.append(f"One order per stock: {net}")
     labels = {lot["id"]: lot["label"] for lot in payload["lots"]}
     booked = payload["ledger"]["booked"]
     if booked:
@@ -4343,6 +4598,8 @@ def _lots_status_from(
 def assign_lot(symbol: str, lot: str, shares: float | None = None) -> dict:
     """Book a change in Kite the ledger could not explain to a lot (`lot`: "Lot 2" or "2"). By
     default all of the difference between Kite's latest snapshot and the ledger for `symbol`."""
+    import re
+
     from . import holdings_store, lots
     from .weekly import week_ending_on_or_before
 
@@ -4354,6 +4611,15 @@ def assign_lot(symbol: str, lot: str, shares: float | None = None) -> dict:
     sleeve_id = next(
         (sid for sid, label in labels.items() if label.lower() == wanted.lower()), None
     )
+    if sleeve_id is None:  # a group of different strategies: "… · 2 of 4 (d7b06967be4e)"
+        number = re.fullmatch(r"(?:lot\s*)?(\d+)", lot.strip(), re.IGNORECASE)
+        found = [
+            sid
+            for sid, label in labels.items()
+            if label.lower() == lot.strip().lower()
+            or (number and re.search(rf"· {int(number[1])} of \d+(?: \(|$)", label))
+        ]
+        sleeve_id = found[0] if len(found) == 1 else None
     if sleeve_id is None:
         raise ValueError(f"No such lot {lot!r}: {', '.join(sorted(labels.values()))}.")
     symbol = symbol.upper()
@@ -4417,7 +4683,8 @@ def lots_view() -> dict:
             ledger = lots.positions(con, who, headline["id"])
             pending_id, planned = lots.pending_state(con, who, headline["id"])
             has_history = lots.funded(con, who, headline["id"])
-            last_orders = holdings_store.latest_orders(con, who, headline["id"], on_friday=True)
+            made = holdings_store.tradable_orders(con, who, headline["id"])
+            last_orders = made[0] if made else None
             snapshot = holdings_store.latest_holdings(con, who, ("kite",))
             rules = holdings_store.rules(con, who)
     except NotALotGroup as error:
@@ -4480,6 +4747,7 @@ def lots_view() -> dict:
                 "last_orders": (
                     {
                         "status": ordered["status"],
+                        "rule": ordered.get("rule"),
                         "budget": ordered.get("budget"),
                         "next": ordered.get("next"),
                     }
@@ -4543,7 +4811,7 @@ def lots_view() -> dict:
 
 
 def _orders_message(payload: dict) -> Notification:
-    """The 14:15 Telegram summary of Your orders."""
+    """Your orders in words, as `mbt orders run` prints them."""
     plan = payload.get("plan")
     head = payload.get("headline", {}).get("name", "Momentum")
     week = pd.Timestamp(payload["week"])
@@ -4945,6 +5213,85 @@ TENTATIVE_JOBS = _SingleFlightJob()
 STOCK_SYNC_JOBS = _SingleFlightJob()
 
 
+def _run_options_overlay(body: dict) -> dict:
+    from . import overlay_runs
+
+    try:
+        return overlay_runs.run_request(body)
+    except (ValueError, LookupError, FileNotFoundError) as error:
+        raise HTTPException(422, str(error)) from error
+
+
+# BL-227: the Options overlay page's runs (a favourite re-run on F&O stocks takes minutes cold).
+OVERLAY_JOBS = _PreviewJobs(_run_options_overlay)
+
+
+def _run_overlay_starts(body: dict) -> dict:
+    from . import overlay_runs
+
+    try:
+        return overlay_runs.starts_request(body)
+    except (ValueError, LookupError, FileNotFoundError) as error:
+        raise HTTPException(422, str(error)) from error
+
+
+# The same settings started afresh on many days (the "Fresh starts" card; a run per start).
+OVERLAY_STARTS_JOBS = _PreviewJobs(_run_overlay_starts)
+
+
+class OverlayCustomStrategy(BaseModel):
+    """BL-227: a custom Broad strategy on F&O stocks (`overlay_runs.CUSTOM_BASE` plus these)."""
+
+    lookbacks: list[int] = Field([1, 4, 13, 26, 52], min_length=1, max_length=5)
+    top_n: int = Field(10, ge=1, le=30)
+    exit_rank: int = Field(20, ge=1, le=100)
+    rebalance: Literal["weekly", "fortnightly", "monthly"] = "weekly"
+    score: Literal["ranksum", "voladj"] = "ranksum"
+
+
+class OptionsOverlayRequest(BaseModel):
+    """BL-227: one Options overlay run (`options_overlay.Settings` plus the strategy)."""
+
+    favourite_id: str | None = None
+    custom: OverlayCustomStrategy | None = None  # instead of a favourite
+    direction: Literal["calls", "puts", "mirror", "switch", "both"] = "calls"
+    moneyness: Literal["ITM2", "ITM1", "ATM", "OTM1", "OTM2", "OTM3", "DELTA"] = "ATM"
+    sizing: Literal["one_lot", "premium", "capital_share", "exposure"] = "one_lot"
+    sizing_value: float | None = Field(None, gt=0)
+    capital: float = Field(1_000_000.0, gt=0, le=1e9)
+    n: int = Field(5, ge=1, le=30)
+    min_sessions_left: int = Field(10, ge=1, le=60)
+    min_oi_lots: int = Field(10, ge=0, le=1000)
+    slippage: float | None = Field(None, ge=0, lt=0.5)
+    tax: bool = True
+    market_filter: Literal["nifty_200dma", "nifty_26w", "breadth"] = "nifty_200dma"
+    put_share: float = Field(0.5, ge=0, le=1)
+    start: str = "2020-01-01"
+    end: str | None = None
+    # profit booking: each `profit_step` rupees made, `withdraw_share` of it taken out
+    profit_step: float | None = Field(None, gt=0)
+    withdraw_share: float = Field(0.75, ge=0, le=1)
+    refill: bool = True  # move taken-out money back when the account cannot pay for a pick
+    hold: bool = False  # keep a contract while its stock is still picked
+    delta_target: float = Field(0.6, ge=0.05, le=0.95)  # moneyness DELTA
+    expiry_skip: int = Field(0, ge=0, le=2)
+    stop: float | None = Field(None, gt=0, le=10)  # exit on a daily close this far down
+    target: float | None = Field(None, gt=0, le=10)  # ... or this far up
+    call_filter: Literal["none", "nifty_200dma", "nifty_26w", "breadth"] = "none"
+    max_positions: int | None = Field(None, ge=1, le=50)
+    max_weekly_premium: float | None = Field(None, gt=0, le=5)
+    split: str | None = None  # train / test split day
+
+
+class OverlayStartsRequest(OptionsOverlayRequest):
+    """The page's settings started afresh with `capital` every `every_months` months, each run
+    for `years` (`options_overlay.starts`)."""
+
+    every_months: Literal[1, 3, 6] = 3
+    years: int = Field(1, ge=1, le=3)
+    washout: float = Field(0.2, gt=0, lt=1)  # a start washed out below this share of capital
+
+
 class _BacktestJobs:
     """Backtest runs executed off the request thread, several at once, so the browser can leave
     the page (or start a second run) while one is still computing. Unlike `_SingleFlightJob` this
@@ -5112,7 +5459,7 @@ _SCHEDULED_RUNS = (
     # (run, label, scheduled hour, scheduled minute, log filename) — the hour/minute are
     # launchd's StartCalendarInterval values from the matching plist, used for B5's
     # "ran late" flag (see _schedule_entry below).
-    ("orders", "Fri 14:15 IST", 14, 15, "launchd-weekly-orders.log"),
+    ("orders", "Fri 09:35 IST", 9, 35, "launchd-weekly-orders.log"),
     ("preview", "Fri 14:40 IST", 14, 40, "launchd-weekly-preview.log"),
     ("final", "Fri 16:45 IST", 16, 45, "launchd-weekly-final.log"),
     ("stock-ingest", "Fri 19:30 IST", 19, 30, "launchd-weekly-stock-ingest.log"),
@@ -5596,6 +5943,26 @@ def _research_weekly_result(favorite: dict, target_week: pd.Timestamp):
     return RunResult(note, signal), None
 
 
+def _browser_redirect(url: str, message: str) -> HTMLResponse:
+    """Send the browser on to `url` with a page, not an HTTP redirect.
+
+    The hosted dashboard reaches this API through OpenNext's external-rewrite proxy, whose
+    fetch follows redirects itself: a 302 here was followed on the Worker, without the
+    person's Cloudflare Access sign-in, so the login start came back as Access's 403 page, and
+    a 302 to Fyers would have served Fyers' login page under the dashboard's address. A 200
+    page passes through untouched and the browser makes the hop itself. Local `next dev`
+    (http-proxy) passes either kind through, so this works there too."""
+    href = html.escape(url, quote=True)
+    target = json.dumps(url).replace("</", "<\\/")
+    return HTMLResponse(
+        "<!doctype html><meta charset=utf-8><title>Redirecting</title>"
+        f'<meta http-equiv="refresh" content="0;url={href}">'
+        f'<p>{html.escape(message)} <a href="{href}">Continue</a></p>'
+        f"<script>location.replace({target})</script>",
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Momentum backtest", docs_url="/api/docs")
     # Results are 0.4-2 MB of JSON that compresses ~4x; it matters once the dashboard reaches
@@ -5641,7 +6008,7 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/api/auth/fyers/start")
-    def local_fyers_start(handoff: str = "") -> RedirectResponse:
+    def local_fyers_start(handoff: str = "") -> HTMLResponse:
         load_repo_env()
         try:
             _app_id, _secret, redirect_uri = fyers._oauth_config()
@@ -5656,9 +6023,7 @@ def create_app() -> FastAPI:
             central_start = urllib.parse.urlunparse(
                 (callback.scheme, callback.netloc, "/api/auth/fyers/start", "", "handoff=1", "")
             )
-            return RedirectResponse(
-                central_start, status_code=302, headers={"Cache-Control": "no-store"}
-            )
+            return _browser_redirect(central_start, "Taking you to the Fyers login…")
         url, state = fyers.build_auth_url()
         now = datetime.now(IST)
         with _LOCAL_OAUTH_LOCK:
@@ -5666,7 +6031,7 @@ def create_app() -> FastAPI:
                 if expiry <= now:
                     del _LOCAL_OAUTH_STATES[old_state]
             _LOCAL_OAUTH_STATES[state] = now + timedelta(minutes=10)
-        return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
+        return _browser_redirect(url, "Taking you to the Fyers login…")
 
     @app.get("/callback")
     @app.get("/api/auth/fyers/callback")
@@ -6335,8 +6700,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/orders/tentative/run", status_code=202)
     def orders_tentative_run() -> dict:
-        """Friday's orders planned early: the same plan the 14:15 run would make, kept in the state
-        dir only (`tentative_orders`); nothing in the catalog changes."""
+        """The week's orders planned ahead (`tentative_orders`): no orders row, no lot booking."""
         job, started = TENTATIVE_JOBS.start(lambda: tentative_orders(), {})
         return {"job": job, "started": started}
 
@@ -6465,6 +6829,56 @@ def create_app() -> FastAPI:
     @app.post("/api/rebalance-preview")
     def preview(req: RebalanceRequest) -> dict:
         return rebalance_preview(req)
+
+    @app.get("/api/options-overlay/strategies")
+    def options_overlay_strategies() -> dict:
+        """BL-227: the Broad favourites the Options overlay can re-run on F&O stocks, and the F&O
+        lake's newest day (None when the lake has no F&O files)."""
+        from . import options_overlay, overlay_runs
+
+        try:
+            newest = options_overlay.LAKE.newest
+        except FileNotFoundError:
+            newest = None
+        return {"strategies": overlay_runs.strategies(), "data_through": newest}
+
+    @app.get("/api/options-overlay/sweeps")
+    def options_overlay_sweeps() -> dict:
+        """BL-229: the overlay sweeps on disk, with how far each has got."""
+        from . import overlay_sweep
+
+        return {"sweeps": overlay_sweep.list_sweeps()}
+
+    @app.get("/api/options-overlay/sweeps/{name}")
+    def options_overlay_sweep(name: str) -> dict:
+        from . import overlay_sweep
+
+        try:
+            return {"name": name, "rows": overlay_sweep.read_sweep(name)}
+        except LookupError as error:
+            raise HTTPException(404, str(error)) from error
+
+    @app.post("/api/options-overlay/jobs", status_code=202)
+    def start_options_overlay(req: OptionsOverlayRequest) -> dict:
+        return OVERLAY_JOBS.start(req.model_dump())
+
+    @app.get("/api/options-overlay/jobs/{job_id}")
+    def options_overlay_job(job_id: str) -> dict:
+        job = OVERLAY_JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(404, "Unknown overlay run (the service may have restarted).")
+        return job
+
+    @app.post("/api/options-overlay/starts/jobs", status_code=202)
+    def start_overlay_starts(req: OverlayStartsRequest) -> dict:
+        return OVERLAY_STARTS_JOBS.start(req.model_dump())
+
+    @app.get("/api/options-overlay/starts/jobs/{job_id}")
+    def overlay_starts_job(job_id: str) -> dict:
+        job = OVERLAY_STARTS_JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(404, "Unknown starts run (the service may have restarted).")
+        return job
 
     @app.post("/api/rebalance-preview/jobs", status_code=202)
     def start_preview_job(req: RebalanceRequest) -> dict:

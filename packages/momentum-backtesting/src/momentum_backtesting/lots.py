@@ -16,7 +16,10 @@ shows one combined holding per stock, so this module keeps which shares belong t
   differ from the model on purpose (a swap for a name a gate blocked, whole shares).
   A lot that holds nothing yet is a *new lot*: it is funded with the weekly lot size (or all the
   free cash when that is more) and the plan says what to add to Kite. A rebalancing lot gets its
-  own shares plus the free cash left over.
+  own shares plus the free cash left over, and (BL-236, owner 2026-11-19) trades what its sleeve's
+  backtest trades that week, not the difference to the sleeve's end weights: it sells the names
+  the sleeve's book no longer holds, splits the proceeds and its cash equally over what the sleeve
+  buys (`orders.plan_equal_split`); `Lot.slices` / `Lot.keep` carry that, None = the older rule.
 
 Pure arithmetic and storage; no network. Callers pass a connection from `db_read` and keep it
 short (the package's catalog rule).
@@ -158,10 +161,50 @@ def history(con: duckdb.DuckDBPyConnection, who: str, group_id: str) -> list[dic
 class Reconciled:
     events: list[dict[str, Any]] = field(default_factory=list)
     unexplained: list[dict[str, Any]] = field(default_factory=list)
+    #: symbols whose planned orders netted to nothing and were booked as a move between lots; the
+    #: caller drops them from the saved plan so the next refresh does not book them again
+    settled: list[str] = field(default_factory=list)
 
 
 def _note_beyond(planned: dict[str, dict[str, float]] | None) -> str | None:
     return "beyond the planned orders" if planned else None
+
+
+def _asks(plan: dict[str, dict[str, float]], symbol: str) -> list[str]:
+    """The lots `plan` told to trade `symbol`."""
+    return [sid for sid, p in plan.items() if abs(p.get(symbol, 0.0)) > EPS]
+
+
+def _net(plan: dict[str, dict[str, float]], symbol: str, delta: float) -> bool:
+    """Whether `plan`'s one order for `symbol` (its lots netted) is exactly `delta` shares."""
+    return abs(delta - sum(p.get(symbol, 0.0) for p in plan.values())) < EPS
+
+
+def _wants(
+    plans: list[dict[str, dict[str, float]]], order: list[str], symbol: str
+) -> list[tuple[str, float]]:
+    """What each plan in turn told each lot to trade of `symbol` (signed shares)."""
+    return [(sid, p[sid].get(symbol, 0.0)) for p in plans for sid in order if sid in p]
+
+
+def unbooked(
+    planned: dict[str, dict[str, float]], events: list[dict[str, Any]], made_at: str
+) -> dict[str, dict[str, float]]:
+    """What is left of a saved plan made at `made_at`: its trades less the shares booked to the
+    same lot, stock and direction since (`events`: `history`), so an old plan claims nothing
+    twice."""
+    done: dict[tuple[str, str, bool], float] = {}
+    for e in events:
+        if str(e["at"]) > made_at:
+            key = (e["sleeve_id"], e["symbol"], e["delta"] > 0)
+            done[key] = done.get(key, 0.0) + abs(float(e["delta"]))
+    left: dict[str, dict[str, float]] = {}
+    for sid, trades in planned.items():
+        for symbol, qty in trades.items():
+            rest = abs(qty) - done.get((sid, symbol, qty > 0), 0.0)
+            if rest > EPS:
+                left.setdefault(sid, {})[symbol] = rest if qty > 0 else -rest
+    return left
 
 
 def reconcile(
@@ -171,6 +214,8 @@ def reconcile(
     allowed: dict[str, set[str]],
     planned: dict[str, dict[str, float]] | None = None,
     ignore: set[str] | frozenset[str] = frozenset(),
+    book_transfers: bool = True,
+    earlier: list[dict[str, dict[str, float]]] | None = None,
 ) -> Reconciled:
     """Book what changed in Kite's holdings (`held`: base symbol -> shares, the strategy's names
     only) to the lots.
@@ -185,7 +230,17 @@ def reconcile(
 
     `ignore`: symbols Kite still holds that are not in `held` (outside the strategy today, or
     excluded). The ledger cannot tell a sale from a name dropping out of the data, so these are
-    never booked as sold."""
+    never booked as sold.
+
+    `book_transfers`: book a move between lots whose orders netted to nothing (kind `transfer`:
+    no trade stands behind it, so forward fills skip it). The caller turns it off on the day the
+    plan was made, when a replan that follows would otherwise see the lots already moved.
+
+    `earlier`: older saved plans, newest first, less what was booked since each (`unbooked`). A
+    replan replaces `planned`, but the owner may have traded the one before it (2026-11-20: orders
+    made again at 22:17 dropped a stock bought at 15:17). A plan whose orders for the stock net to
+    exactly the change is used first, then `planned`, then these; a lot never gets more than the
+    most any one plan told it to trade."""
     result = Reconciled()
     plan = planned or {}
     note = _note_beyond(plan)
@@ -195,17 +250,48 @@ def reconcile(
             continue
         booked = sum(lot.get(symbol, 0.0) for lot in ledger.values())
         delta = held.get(symbol, 0.0) - booked
-        if abs(delta) < EPS:
-            continue
         involved = [sid for sid, p in plan.items() if abs(p.get(symbol, 0.0)) > EPS]
+        if abs(delta) < EPS:
+            # One lot sells what another buys: the orders net to nothing, so Kite never moves and
+            # there is no change to read. The move between lots is booked from the plan itself
+            # (only when every selling lot holds what it was told to sell).
+            nets_to_nothing = (
+                len(involved) > 1 and abs(sum(plan[sid][symbol] for sid in involved)) < EPS
+            )
+            sellers_hold_it = all(
+                plan[sid][symbol] > 0
+                or ledger.get(sid, {}).get(symbol, 0.0) + plan[sid][symbol] > -EPS
+                for sid in involved
+            )
+            if book_transfers and nets_to_nothing and sellers_hold_it:
+                for sid in involved:
+                    result.events.append(
+                        {
+                            "sleeve_id": sid,
+                            "symbol": symbol,
+                            "delta": plan[sid][symbol],
+                            "kind": "transfer",
+                            "note": "moved between lots: the orders netted to nothing",
+                        }
+                    )
+                result.settled.append(symbol)
+            continue
+        # The plan the owner traded: the first one whose orders for this stock are exactly the
+        # change, else the last one. The others follow, for what it leaves.
+        plans = [plan, *(earlier or [])]
+        exact = next((p for p in plans if _asks(p, symbol) and _net(p, symbol, delta)), None)
+        if exact is not None:
+            plans = [exact, *(p for p in plans if p is not exact)]
+            involved = _asks(exact, symbol)
+        traded = plans[0]
         # One order a stock: the orders asked for the lots' trades netted (lot 2 buys 73 while lot
         # 1 sells 20: BUY 53). When Kite moved by exactly that, every lot did what it was told.
-        if len(involved) > 1 and abs(delta - sum(plan[sid][symbol] for sid in involved)) < EPS:
+        if len(involved) > 1 and _net(traded, symbol, delta):
             full = [
-                (sid, plan[sid][symbol])
+                (sid, traded[sid][symbol])
                 for sid in involved
-                if plan[sid][symbol] > 0
-                or ledger.get(sid, {}).get(symbol, 0.0) + plan[sid][symbol] > -EPS
+                if traded[sid][symbol] > 0
+                or ledger.get(sid, {}).get(symbol, 0.0) + traded[sid][symbol] > -EPS
             ]
             if len(full) == len(involved):
                 for sid, qty in full:
@@ -213,17 +299,21 @@ def reconcile(
                         {"sleeve_id": sid, "symbol": symbol, "delta": qty, "kind": "attributed"}
                     )
                 continue
-        order = sorted(set(plan) | set(ledger), key=lambda sid: (sid != pending_id, sid))
+        named = {sid for p in plans for sid in p} | set(ledger)
+        order = sorted(named, key=lambda sid: (sid != pending_id, sid))
+        taken: dict[str, float] = {}  # shares booked to each lot so far, for this symbol
         if delta > 0:
             left = delta
-            for sid in order:
-                want = plan.get(sid, {}).get(symbol, 0.0)
+            for sid, asked in _wants(plans, order, symbol):
+                want = asked - taken.get(sid, 0.0)
                 if want > EPS and left > EPS:
                     take = min(left, want)
-                    result.events.append(
-                        {"sleeve_id": sid, "symbol": symbol, "delta": take, "kind": "attributed"}
-                    )
+                    taken[sid] = taken.get(sid, 0.0) + take
                     left -= take
+            for sid, take in taken.items():
+                result.events.append(
+                    {"sleeve_id": sid, "symbol": symbol, "delta": take, "kind": "attributed"}
+                )
             if left > EPS:
                 if pending_id and symbol in allowed.get(pending_id, set()):
                     event = {
@@ -245,15 +335,17 @@ def reconcile(
                     )
             continue
         left = -delta
-        for sid in order:
-            want = -plan.get(sid, {}).get(symbol, 0.0)
-            have = ledger.get(sid, {}).get(symbol, 0.0)
+        for sid, asked in _wants(plans, order, symbol):
+            want = -asked - taken.get(sid, 0.0)
+            have = ledger.get(sid, {}).get(symbol, 0.0) - taken.get(sid, 0.0)
             if want > EPS and have > EPS and left > EPS:
                 take = min(left, want, have)
-                result.events.append(
-                    {"sleeve_id": sid, "symbol": symbol, "delta": -take, "kind": "attributed"}
-                )
+                taken[sid] = taken.get(sid, 0.0) + take
                 left -= take
+        for sid, take in taken.items():
+            result.events.append(
+                {"sleeve_id": sid, "symbol": symbol, "delta": -take, "kind": "attributed"}
+            )
         if left < EPS:
             continue
         remaining = {sid: lot[symbol] for sid, lot in ledger.items() if lot.get(symbol, 0) > EPS}
@@ -317,6 +409,14 @@ class Lot:
     #: a new lot bought from fresh cash: its leftover cash buys one share of the names an equal
     #: split could not afford, in the order of `target` (the model's rank, best first)
     use_leftover: bool = False
+    #: BL-236: a due lot with shares trades what the backtest trades instead of aiming at
+    #: `target`. `slices` = the names the sleeve buys this week -> its own equal-split weights
+    #: (best rank first), `keep` = the names its book holds after the week (and any ranked within
+    #: its exit rank): a held name outside it is sold. None = the older rule, toward `target`.
+    slices: dict[str, float] | None = None
+    keep: frozenset[str] | None = None
+    max_position: float | None = None
+    cap_band: float = 0.0
 
 
 def plan_lots(
@@ -381,8 +481,24 @@ def plan_lots(
         blocked_names = {n for n in set(mapped) | set(lot.target) if n in blocked}
         plan: OrderPlan | None = None
         status = "not due"
-        if lot.due:
+        rule: str | None = None
+        if lot.due and lot not in new and lot.slices is not None and lot.keep is not None:
+            status, rule = "rebalance", "equal"
+            plan = orders.plan_equal_split(
+                mapped,
+                prices,
+                lot.slices,
+                keep=lot.keep,
+                cash=budget[lot.id],
+                min_trade_rs=min_trade_rs,
+                blocked=blocked_names,
+                max_position=lot.max_position,
+                cap_band=lot.cap_band,
+            )
+            orders.use_leftover(plan, list(lot.slices))
+        elif lot.due:
             status = "new" if lot in new else "rebalance"
+            rule = "fresh" if lot in new else "target"
             plan = orders.plan(
                 mapped,
                 prices,
@@ -406,6 +522,7 @@ def plan_lots(
                 "label": lot.label,
                 "name": lot.name,
                 "status": status,
+                "rule": rule,
                 "next": lot.next_due,
                 "budget": round(budget.get(lot.id, 0.0), 2) if lot.due else None,
                 "holds": {n: s for n, s in sorted(mapped.items())},
@@ -414,33 +531,113 @@ def plan_lots(
             }
         )
 
-    rows: list[dict[str, Any]] = []
     # The cash the orders spend is the free cash plus what the owner adds for a new lot.
     total = OrderPlan(0.0, max(0.0, free_cash) + deposit_needed)
+    lot_rows: list[tuple[dict[str, Any], float]] = []
     for result in results:
         plan_dict = result["plan"]
         if not plan_dict:
             continue
-        rows += [{**row, "lot": result["label"]} for row in plan_dict["rows"]]
+        lot_rows += [
+            ({**row, "lot": result["label"]}, plan_dict["portfolio_value"])
+            for row in plan_dict["rows"]
+        ]
         total.portfolio_value += plan_dict["portfolio_value"]
-        total.sells += plan_dict["sells"]
-        total.buys += plan_dict["buys"]
-        total.charges += plan_dict["charges"]
-        total.not_traded += plan_dict["not_traded"]
         total.missing_prices += [
             m for m in plan_dict["missing_prices"] if m not in total.missing_prices
         ]
+    # One row per stock (owner, 2026-11-23): two lots that sell and buy the same name, or buy it
+    # twice, are one order. The totals follow the netted orders, so the charges are the ones the
+    # single order pays; each lot's own plan above is untouched.
+    merged = merge_rows(lot_rows, total.portfolio_value)
+    for row in merged:
+        if row["quantity"]:
+            if row["action"] in ("SELL", "TRIM"):
+                total.sells += row["order_value"]
+            else:
+                total.buys += row["order_value"]
+            total.charges += row["charges"]
+    total.not_traded = sum(1 for r in merged if r["action"] in ("SKIP", "HOLD"))
     total.cash_after = total.cash + total.sells - total.buys - total.charges
     aggregate = total.to_dict()
-    aggregate["rows"] = sorted(
-        rows, key=lambda r: (orders._ORDER[r["action"]], r["symbol"], r["lot"])
-    )
+    aggregate["rows"] = sorted(merged, key=lambda r: (orders._ORDER[r["action"]], r["symbol"]))
     return {
         "lots": results,
         "deposit_needed": round(deposit_needed, 2),
         "free_cash": round(max(0.0, free_cash), 2),
         "plan": aggregate,
     }
+
+
+def merge_rows(
+    lot_rows: list[tuple[dict[str, Any], float]], portfolio_value: float
+) -> list[dict[str, Any]]:
+    """One order row per stock from the lots' rows (each paired with its lot's portfolio value).
+
+    A stock several lots trade becomes one order for the net: sells and buys of it cancel, so a
+    lot that sells 105 and another that buys 51 is a SELL of 54, with the charges of that one
+    order. `parts` lists what each lot did, for the page and the message. Held and value add up,
+    and the shares of the portfolio (yours, the model's) are re-based on all the lots together. A
+    stock nothing trades keeps one row: HOLD over SKIP over already at target."""
+    by_symbol: dict[str, list[tuple[dict[str, Any], float]]] = {}
+    for item in lot_rows:
+        by_symbol.setdefault(item[0]["symbol"], []).append(item)
+
+    out: list[dict[str, Any]] = []
+    for symbol, items in by_symbol.items():
+        rows = [r for r, _ in items]
+        held = sum(r["held"] for r in rows)
+        value = sum(r["value"] for r in rows)
+        current = sum(r["current"] * pv for r, pv in items)
+        target = sum(r["target"] * pv for r, pv in items)
+        if portfolio_value > 0:
+            current /= portfolio_value
+            target /= portfolio_value
+        price = next((r["price"] for r in rows if r["price"]), None)
+        traded = [r for r in rows if r["quantity"]]
+        parts = [
+            {"lot": r["lot"], "action": r["action"], "quantity": r["quantity"]} for r in traded
+        ]
+        net = sum((-1 if r["action"] in ("SELL", "TRIM") else 1) * r["quantity"] for r in traded)
+        notes = list(dict.fromkeys(r["note"] for r in rows if r["note"]))
+        action, quantity, order_value, charges = "", 0, 0.0, 0.0
+        if net:
+            quantity = abs(net)
+            order_value = quantity * price if price else sum(r["order_value"] for r in traded)
+            if net < 0:
+                action = "SELL" if quantity >= held else "TRIM"
+                charges = orders.sell_charges(order_value)
+            else:
+                action = "ADD" if held > 0 else "BUY"
+                charges = orders.buy_charges(order_value)
+            if len(traded) > 1:
+                notes = [f"{len(traded)} lots, netted"] + notes
+        elif traded:
+            notes = ["lots buy and sell the same shares: nothing to trade"] + notes
+        else:
+            for wanted in ("HOLD", "SKIP"):
+                if any(r["action"] == wanted for r in rows):
+                    action = wanted
+                    break
+        out.append(
+            {
+                "symbol": symbol,
+                "action": action,
+                "held": held,
+                "price": price,
+                "value": value,
+                "current": current,
+                "target": target,
+                "quantity": quantity,
+                "order_value": order_value,
+                "charges": charges,
+                "note": "; ".join(notes),
+                # the lot, when one lot alone has a row for the stock; `parts` has the rest
+                "lot": rows[0]["lot"] if len(rows) == 1 else "",
+                "parts": parts,
+            }
+        )
+    return out
 
 
 def net_by_symbol(plan: dict[str, Any]) -> dict[str, int]:
@@ -463,6 +660,7 @@ __all__ = [
     "clear",
     "has_ledger",
     "history",
+    "merge_rows",
     "net_by_symbol",
     "pending",
     "plan_lots",

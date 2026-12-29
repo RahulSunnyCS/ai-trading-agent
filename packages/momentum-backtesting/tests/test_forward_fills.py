@@ -200,3 +200,24 @@ def test_a_target_never_bought_is_missed_and_an_unasked_buy_is_extra(tmp_path):
     assert rows["A"]["status"] == "missed"
     assert rows["B"]["status"] == "extra"
     assert rows["B"]["note"] == "B replaces A (premium)"
+
+
+def test_a_move_between_lots_makes_no_claim_on_a_real_fill():
+    events = [
+        {"sleeve_id": "a", "symbol": "SOUTHBANK", "delta": -105.0, "kind": "transfer", "at": W1},
+        {"sleeve_id": "b", "symbol": "SOUTHBANK", "delta": 105.0, "kind": "transfer", "at": W1},
+        {"sleeve_id": "b", "symbol": "SYRMA", "delta": 3.0, "kind": "attributed", "at": W1},
+    ]
+    got = forward_fills.claims(events, {}, W2)
+    assert [(c.sleeve_id, c.symbol) for c in got] == [("b", "SYRMA")]
+
+
+def test_a_correction_between_lots_makes_no_claim_but_a_one_sided_one_does():
+    events = [
+        {"sleeve_id": "a", "symbol": "NAZARA", "delta": -5.0, "kind": "manual", "at": W1},
+        {"sleeve_id": "b", "symbol": "NAZARA", "delta": 5.0, "kind": "manual", "at": W1},
+        {"sleeve_id": "b", "symbol": "CUPID", "delta": 2.0, "kind": "manual", "at": W1},
+    ]
+    assert [(c.sleeve_id, c.symbol) for c in forward_fills.claims(events, {}, W2)] == [
+        ("b", "CUPID")
+    ]

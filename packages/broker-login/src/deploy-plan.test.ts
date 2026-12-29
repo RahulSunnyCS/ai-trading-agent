@@ -475,6 +475,15 @@ test('broker sheet: every wanted broker listed and logged in (BL-197)', () => {
     missing: [],
     notLoggedIn: ['Finvasia'],
   });
+  // 2026-11-30: a ticked broker's quantity lines sit between its name and its badge
+  const ticked = BROKER_SHEET.replace(/ - (Rahul|Shiny)\n/g, ' - $1\n1\nx\n=\n1\n');
+  assert.deepEqual(checkBrokerSheet(ticked, ['finvasia', 'angelone']), {
+    missing: [],
+    notLoggedIn: [],
+  });
+  // ... and the next broker's badge never counts for one that is not logged in
+  const first = BROKER_SHEET.replace('Angel One - Rahul\nLOGGED IN', 'Angel One - Rahul\nLOGIN');
+  assert.deepEqual(checkBrokerSheet(first, ['angelone']).notLoggedIn, ['Angel One']);
   const gone = BROKER_SHEET.replace('Angel One - Rahul\nLOGGED IN\n', '');
   assert.deepEqual(checkBrokerSheet(gone, ['angelone']), {
     missing: ['Angel One'],
@@ -490,6 +499,13 @@ test('the broker count is read when split over lines or spaced', () => {
     assert.equal(live.brokersLoggedIn, 2, shown);
     assert.equal(live.brokersTotal, 2, shown);
   }
+});
+
+// 2026-11-19: the page showed its "0/0" placeholder when the count was read.
+test('a "0/0" placeholder count is unread, not logged out', () => {
+  const live = parseLive(PAGE_NOV.replace('Broker Login 0/2', 'Broker Login 0/0'));
+  assert.match(brokerRefusal(live) ?? '', /could not read the broker count/);
+  assert.doesNotMatch(brokerRefusal(live) ?? '', /no broker logged in/);
 });
 
 test('a broker count missing from /live is unread: the deploy refuses as such, not as logged out', () => {

@@ -15,9 +15,9 @@ account that a Settings › Automation row uploads a list to, whether tomorrow's
   cash. Angel One's verdict is on the total, and a line says how far its cash is from half of what
   tomorrow needs and what the collateral interest on the gap costs a day.
 
-Phase 4: the block also saves tomorrow's figures to `rotation/margin-plan/<day>.json`, which the
-09:05 margin check (`packages/broker-login`, BL-143) reads for its need, and it compares Shoonya's
-free margin as AlgoTest showed it at 09:05 (`monitor/<day>.json`) with last evening's figure.
+The message carries one line an account (owner, 2026-12-16). Tomorrow's figures are also saved to
+`rotation/margin-plan/<day>.json`, which the 09:05 margin check (`packages/broker-login`, BL-143)
+reads for its need.
 
 `owner_lines` never raises: a failure leaves the block out of the message, never the message
 out."""
@@ -272,24 +272,6 @@ def save_plan(nxt: date, kind: str, verdicts: list[Verdict], buffer_pct: int, ro
     tmp.replace(path)
 
 
-def morning_check(today: date, root: Path) -> list[str]:
-    """Shoonya's free margin as the 09:05 check read it from AlgoTest today, beside last evening's
-    figure for today; nothing when either is missing (the check is off, or no plan was saved)."""
-    try:
-        state = json.loads((root / "monitor" / f"{today.isoformat()}.json").read_text())
-        plan = json.loads(plan_path(today, root).read_text())
-    except (OSError, ValueError):
-        return []
-    seen = ((state.get("margin") or {}).get("free") or {}).get("finvasia")
-    expected = ((plan.get("accounts") or {}).get("finvasia") or {}).get("free")
-    if not isinstance(seen, (int, float)) or not isinstance(expected, (int, float)):
-        return []
-    return [
-        f"Shoonya at 09:05 today: AlgoTest showed {messages.lakhs(seen)} free "
-        f"(last evening's figure {messages.lakhs(expected)})"
-    ]
-
-
 def _previous_session(day: date) -> date:
     from ..data.reference.loader import default_reference_data
 
@@ -310,63 +292,26 @@ def _type_name(kind: str) -> str:
     return rmargin.DAY_TYPE_NAMES[kind]
 
 
-def render(
-    nxt: date, kind: str, verdicts: list[Verdict], rate: dict | None, buffer_pct: int
-) -> list[str]:
+def render(nxt: date, verdicts: list[Verdict]) -> list[str]:
+    """One line an account (owner, 2026-12-16): does the next session fit its margin."""
     lakhs = messages.lakhs
-    lines = [f"🏦 Margin for {nxt:%a} {nxt.day} {nxt:%b} ({_type_name(kind)})"]
+    lines = []
     for v in verdicts:
         name = auto.BROKER_NAMES.get(v.broker, v.broker)
-        buys = f" · {v.buys} Buy add-on (premium only)" if v.buys else ""
-        lines.append(f"{name} · {' + '.join(v.uses)}{buys}")
-        if v.needs is None:
-            lines.append("  no per-lot figure yet (no Angel One statement with lots captured)")
-        else:
-            lines.append(
-                f"  needs ≈ {lakhs(v.needs)}: {v.lots} × {lakhs(v.per_lot)} a lot "
-                f"({v.per_lot_note}) +{buffer_pct}%"
-            )
-        if v.free is None:
-            lines.append(f"  free: {v.free_note}")
+        head = f"Margin for {nxt:%a}, {name}"
+        if v.fits is None:
+            lines.append(f"❓ {head}: not known")
             continue
-        free = f"  free {lakhs(v.free)} ({v.free_note})"
-        if v.broker == "finvasia" and v.cash is not None:
-            free += f" · cash {lakhs(max(v.cash, 0))}, so {lakhs(v.usable)} usable under 50:50"
-        lines.append(free)
-        if v.fits is True:
-            lines.append(f"  ✅ fits, {lakhs(v.spare)} spare")
-        elif v.fits is False:
-            lines.append(f"  ⚠️ short {lakhs(-v.spare)} · {max(v.lots_that_fit, 0)} lots fit")
-        if v.cash_short is not None:
-            wanted = v.needs / 2
-            if v.cash_short <= 0:
-                lines.append(f"  cash {lakhs(v.cash)} covers half of it (50:50) ✅")
-            else:
-                per_day = messages.rupees(v.interest_day or 0).lstrip("+")
-                cost = f" to clear about {per_day} a day of interest" if v.interest_day else ""
-                lines.append(
-                    f"  cash {lakhs(max(v.cash, 0))} of the {lakhs(wanted)} 50:50 wants: "
-                    f"add {lakhs(v.cash_short)}{cost}"
-                )
-    if rate and rate.get("month_total"):
-        lines.append(
-            f"Collateral interest this month {messages.rupees(rate['month_total']).lstrip('+')}"
-        )
-    lines.append("Your own strategies on these accounts come on top of these needs.")
+        if v.fits:
+            lines.append(f"✅ {head}: fits, {lakhs(v.spare)} spare")
+        else:
+            fit = max(v.lots_that_fit, 0)
+            lines.append(f"⚠️ {head}: {lakhs(-v.spare)} short, {fit} of {v.lots} lots fit")
+        if "not captured" in v.free_note:
+            lines.append("   rough: a day's live P&L is missing")
+        if v.cash_short:
+            lines.append(f"   add {lakhs(v.cash_short)} cash for the 50:50 half")
     return lines
-
-
-def compact(lines: list[str]) -> list[str]:
-    """The block in one line per account, for a message that would pass Telegram's limit whole:
-    the heading, each account's name with its verdict, and the closing note."""
-    out = [lines[0]]
-    name = None
-    for line in lines[1:-1]:
-        if not line.startswith("  "):
-            name = line.split(" · ")[0]
-        elif name and ("✅ fits" in line or "⚠️ short" in line):
-            out.append(f"{name}: {line.strip()}")
-    return out + [lines[-1]]
 
 
 def owner_lines(
@@ -399,14 +344,12 @@ def owner_lines(
         if not accounts or not rmargin.load_statements(root):
             return None  # nothing uploads, or no margin statement has been read yet
         cfg = auto.margin(settings)
-        kind, verdicts, rate = assess(today, nxt, accounts, root, cfg["bufferPct"], cfg["days"])
+        kind, verdicts, _ = assess(today, nxt, accounts, root, cfg["bufferPct"], cfg["days"])
         try:
             save_plan(nxt, kind, verdicts, cfg["bufferPct"], root)
         except OSError as error:
             echo(f"margin plan not saved: {error}")
-        lines = render(nxt, kind, verdicts, rate, cfg["bufferPct"])
-        extra = morning_check(today, root)
-        return lines[:-1] + extra + lines[-1:]
+        return render(nxt, verdicts)
     except Exception as error:  # noqa: BLE001 - the block must never hold the message back
         echo(f"margin block skipped: {type(error).__name__}: {error}")
         return None

@@ -1,6 +1,6 @@
 # Directional: exit time
 
-**Status:** Tested (14:55 exit, BL-147); otherwise Descriptive · **Last updated:** 2026-10-29
+**Status:** Tested (14:55 exit, BL-147); otherwise Descriptive · **Last updated:** 2026-11-16
 
 ## What it is
 
@@ -20,12 +20,17 @@ The minute any leg still open is bought back. Set by `exit_time` (HH:MM).
 | [BL-187][bl187] | Dir ended 2 minutes before the strongest late Widesl enters (14:00 to 15:15, set daily by Adaptive's morning ranking), that Widesl run in its place | 434 Adaptive pick days 2025-01-10 → 2026-10-27, T1 and Core books, after charges, seen data | Not adopted: cutting the Dir alone costs −₹43 [−68, −20] net per margin lot-day; with the Widesl added the book gains +₹32 [−11, +74], drawdown deeper, gone at about ₹115 late-fill cost per swapped lot | [BL-187][bl187] |
 | [BL-188][bl188] | BL-187's fixed variant: Dir ended at 14:00, the strongest 14:02 Widesl run in its place | NIFTY 2022-04-05 → 2024-10-08, 618 Adaptive pick days (NIFTY-only books), after charges; data no book rule had run on | **Killed**: −₹44 [−78, −12] net per margin lot-day (T1-N), negative every year; cutting the Dir alone −₹66 [−87, −44] | [BL-188][bl188] |
 | BL-218 (MCX minis) | 22:00 / 15 min before the close | CRUDEOILM, NATGASMINI, GOLDM, SILVERM; fit Nov 2024–Oct 2025, test Nov 2025–Oct 2026; **after charges, 1% slippage** | Only GOLDM expiry week passed (to the close) | [MCX page](mcx-commodities.md) |
+| [BL-260][bl260] | 15:29 vs 15:28 on the T1 and Core Adaptive picks (Dir picks among them) | 257 non-expiry days 2025-01-10 → 2026-11-13, after charges, 0.5% slippage, seen data | Book passes on paper (T1 +₹65 a day [+37, +98]); Dir picks about even: ditm1 +₹17 / +₹11 a pick, plain dir −₹18 / +₹12 (T1 / Core). Not adopted | [BL-260][bl260] |
+| [BL-260][bl260] Phase 0b | 15:29, 15:30, 15:35, 15:39 vs 15:28, on option bars to 15:39 (in the lake from August 2026) | 37 non-expiry days 2026-08-03 → 2026-11-13, after charges, 0.5% slippage | **15:39 killed** (T1 −₹68 a day [−251, +279]); 15:29 / 15:30 ahead on point, 15:35 and later behind | [BL-260][bl260] |
 
 Full 15k charged grid, mean net ₹ per day by exit ([BL-096][bl096] Log): 15:28 ₹136, 15:10 ₹62, 15:20 ₹45,
 15:00 ₹32, 14:50 −₹23.
 
 ## What we know
 
+- Since August 2026 options trade to 15:40 (the index bars still end at 15:29). Holding past 15:30 does not pay
+  on paper: by 15:35 the gain of 15:29–15:30 is gone and the swings grow (BL-260 Phase 0b).
+- One minute later (15:29, BL-260) is about even for Dir picks; the book's paper gain is mostly Widesl.
 - After charges, holding to 15:28 earns about twice the next-best exit, and every post-charge band leader
   exits at 15:28 ([post-charge list][bl096pc]).
 - 15:20 below 15:10 is odd; the item flags it for a check of late-bar fills.
@@ -57,3 +62,4 @@ Full 15k charged grid, mean net ₹ per day by exit ([BL-096][bl096] Log): 15:28
 [bl096x]: ../../../../backlog/BL-096-directional-qualified-list-primary-15k-exact-times.md
 [bl187]: ../../../../backlog/BL-187-dir-cut-late-widesl.md
 [bl188]: ../../../../backlog/BL-188-fixed-1400-dir-cut-nifty-2022-24.md
+[bl260]: ../../../../backlog/BL-260-exit-1529-non-expiry.md

@@ -6,6 +6,11 @@ import { Database } from 'bun:sqlite';
  */
 export type Trigger = 'schedule' | 'catch-up' | 'manual';
 
+/** `exit_code` of a run the scheduler's stop cut off (`reapDead`). */
+export const INTERRUPTED = -2;
+/** `exit_code` of a slot that was never run (`recordMissed`). */
+export const MISSED = -1;
+
 export interface RunRow {
   id: number;
   job: string;
@@ -273,6 +278,29 @@ export class History {
     return new Date(row.value);
   }
 
+  /**
+   * The runs that count toward a slot: those that served it, and the hand runs since (a Resume or an
+   * Apply now has no slot), oldest first.
+   */
+  runsForSlot(job: string, slot: Date): RunRow[] {
+    const at = slot.toISOString();
+    return this.db
+      .query(
+        `SELECT * FROM runs WHERE job = ? AND (scheduled_for = ? OR (scheduled_for IS NULL AND started_at >= ?))
+         ORDER BY id`,
+      )
+      .all(job, at, at) as RunRow[];
+  }
+
+  /** True the first time it is asked for `key`, then never again: a message sent once. */
+  once(key: string, at: Date): boolean {
+    return (
+      this.db
+        .query('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)')
+        .run(key, at.toISOString()).changes > 0
+    );
+  }
+
   /** Record a slot that was too late to catch up, so it is reported once. */
   recordMissed(job: string, scheduledFor: Date, at: Date, reason: string): void {
     this.db
@@ -407,6 +435,11 @@ export class History {
       reaped++;
     }
     return reaped;
+  }
+
+  /** Every run with no outcome yet. */
+  open(): RunRow[] {
+    return this.db.query('SELECT * FROM runs WHERE ended_at IS NULL ORDER BY id').all() as RunRow[];
   }
 
   get(id: number): RunRow | null {

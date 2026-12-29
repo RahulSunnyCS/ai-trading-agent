@@ -134,6 +134,30 @@ def test_a_missing_ledger_is_said_not_read_as_nothing_uploaded(root: Path):
     assert "error" in plan.algotest_state(root, "t1", ["2026-10-28"])
 
 
+def test_shoonya_reads_only_its_own_algotest_site(root: Path, monkeypatch):
+    row = {"action": "upload", "ok": True, "id": "a", "day": "2026-12-28"}
+    monkeypatch.delenv("ALGOTEST_SHOONYA_SITE_FROM", raising=False)
+    folder = root / "rotation" / "algotest"
+    folder.mkdir(parents=True, exist_ok=True)
+    _jsonl(folder / "ledger.jsonl", [{**row, "name": "T1 · N_dir_0917"}])
+    both = ["2026-12-28", "2026-12-29"]
+    # nothing on Shoonya's site yet: a copy held on algotest.in is not shown as uploaded there
+    none = plan.algotest_state(root, "t1", both, today="2026-12-28", broker="finvasia")
+    assert none["2026-12-28"]["uploaded"] == ["N_dir_0917"]
+    assert none["2026-12-29"]["uploaded"] == []
+    _jsonl(
+        folder / "ledger-shoonya.jsonl",
+        [{**row, "id": "b", "day": "2026-12-29", "name": "T1 · S_dir_0924"}],
+    )
+    days = ["2026-12-29"]
+    shoonya = plan.algotest_state(root, "t1", days, today="2026-12-30", broker="finvasia")
+    angel = plan.algotest_state(root, "t1", days, today="2026-12-30", broker="angelone")
+    assert shoonya["2026-12-29"]["uploaded"] == ["S_dir_0924"]
+    assert angel["2026-12-29"]["uploaded"] == []
+    held = plan.algotest_state(root, "t1", both, today="2026-12-28", broker="finvasia")
+    assert held["2026-12-29"]["uploaded"] == ["S_dir_0924"]
+
+
 def test_build_lists_only_uploading_accounts_and_flags_leftovers(root: Path, monkeypatch):
     monkeypatch.setattr(
         plan,

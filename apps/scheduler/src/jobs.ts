@@ -2,10 +2,12 @@ import { CHECK_JOBS } from './checks/index.js';
 import {
   type DayRule,
   type Schedule,
+  addDays,
   everyDay,
   firstWeekdayOfMonth,
   onWeekdays,
   tradingDays,
+  weekdayOf,
 } from './schedule.js';
 
 /**
@@ -19,7 +21,10 @@ import {
  * row older than this, only when the row's processes are gone (`GET /jobs` says `alive`).
  */
 export function maxRunMinutes(job: Job): number {
-  const wait = job.group ? job.timeoutMinutes : 0;
+  const wait = Math.max(
+    job.group ? job.timeoutMinutes : 0,
+    ...(job.chain ?? []).map((step) => step.groupWaitMinutes ?? 0),
+  );
   // BL-234: a chain's steps each have their own timeout, retries and delays
   if (job.chain) {
     return (
@@ -96,6 +101,24 @@ export interface ChainStep {
    * platform's upload then does not wait for the catalog.
    */
   group?: JobGroup;
+  /**
+   * How long this step waits for its `group` while another process holds it (a backup run by hand)
+   * before it fails; the chain's `timeoutMinutes` when omitted. Long on a step whose failure would
+   * end the chain: the deadline alert says it is waiting.
+   */
+  groupWaitMinutes?: number;
+  /**
+   * The chain keeps the groups it holds while this step runs, though the step does not use them, so
+   * no other job takes them between the steps before and after it. For a short step only.
+   */
+  keepsGroups?: boolean;
+  /**
+   * Doing this step twice does no harm (a data pull, scoring, an export), so a resume runs it again
+   * when it was cut off mid-run. Never on a step that uploads, enables, deploys or sends a message.
+   */
+  repeatAfterCut?: boolean;
+  /** This step runs although an earlier failure ended the chain (its own `requires` still count). */
+  evenIfEnded?: boolean;
   /** The command to put in this step's failure alert. */
   fixHint: string;
 }
@@ -113,6 +136,17 @@ export function groupsOf(job: Job, only?: readonly string[]): JobGroup[] {
   for (const step of job.chain ?? [])
     if (step.group && (!only || only.includes(step.id))) groups.add(step.group);
   return [...groups].sort();
+}
+
+/**
+ * A must-finish-by time (BL-234): `by` is the first `HH:MM` IST after the job's slot. When the job,
+ * or the named steps of its chain, are not done by then, the scheduler sends one Telegram message
+ * (deadlines.ts). It only reports: nothing is stopped, retried or started.
+ */
+export interface Deadline {
+  by: string;
+  /** Chain steps that must be done; the whole job when omitted. */
+  steps?: string[];
 }
 
 export interface Job {
@@ -146,6 +180,14 @@ export interface Job {
    */
   catchUpHours: number;
   /**
+   * The hours of a day, `[from, to]` IST, in which a catch-up may start; any time when omitted. For
+   * a long job that would hold its group into a more urgent one's time. The wait for
+   * its group ends with them too (the run then fails and alerts). The slot itself is not bound by it, and a slot still waiting when `catchUpHours` ends is reported missed.
+   */
+  catchUpBetween?: (day: string) => readonly [string, string];
+  /** BL-234: when it must be done; see `Deadline`. */
+  deadlines?: Deadline[];
+  /**
    * Jobs in the same group never run at the same time. `catalog` = anything
    * that writes the DuckDB catalog, which allows one writer process.
    * `quantiply` = the jobs that log in to Quantiply and change its algos: a deploy then always
@@ -168,6 +210,12 @@ export interface Job {
    * out or could not start, because then the job never got the chance.
    */
   alertsItself?: boolean;
+  /**
+   * Owner, 2026-12-25: the scheduler sends no Telegram about this job (failed, missed or
+   * recovered). The Jobs page, the morning summary and the Saturday digest still show it, and
+   * `momentum-next-orders` tells the owner when next week's orders are affected.
+   */
+  quiet?: boolean;
   /**
    * Write the run log to this fixed file (repo-relative) instead of
    * `<logDir>/<job>/<date>.log`. The Momentum dashboard reads the Friday jobs'
@@ -194,9 +242,16 @@ const CONTRACT_NOTES_FIX =
   'cd packages/contract-notes && node run.js --dry-run  (the log names the account, session and PDF; after a fix, node run.js --day <day>)';
 
 const FRIDAY = onWeekdays(5);
-const THURSDAY = onWeekdays(4);
-/** Mondays that are trading days: nothing reads Kite on a Monday holiday. */
-const TRADING_MONDAY: DayRule = (day) => tradingDays(day) && onWeekdays(1)(day);
+/** The day a week's Momentum orders are placed: its Friday, or the last session before a holiday
+ * Friday (Thu 24 Dec 2026 for Fri 25 Dec). `holdings_store.order_day` is the Python side. */
+export const ORDER_DAY: DayRule = (day) => {
+  if (!tradingDays(day) || weekdayOf(day) > 5) return false;
+  for (let next = day; weekdayOf(next) < 5; ) {
+    next = addDays(next, 1);
+    if (tradingDays(next)) return false;
+  }
+  return true;
+};
 
 /**
  * The Fyers login reminder (`mbt token-remind`): silent when Fyers accepts today's token, else one
@@ -227,18 +282,23 @@ function fyersReminder(
   };
 }
 
+/**
+ * How long an evening data step waits while another process (a backup or a collection run by hand)
+ * holds the catalog. It was the chain's 20 minutes, after which the whole evening ended.
+ */
+const CATALOG_WAIT_MINUTES = 300;
+
 const BASE_JOBS: Job[] = [
   {
     // BL-234 Phase 4: the morning's four clock-chained jobs (the 08:00 Angel One check, the 08:02 broker
     // login, the 08:10 Quantiply switch-on and the 08:11 AlgoTest activation) as one chain: each step starts
     // when the one before ends. Owner, 2026-11-18: Quantiply is switched on FIRST, before AlgoTest's 08:16
-    // broker window (about 08:06, not about 08:20), and the one Telegram message that used to go at 08:10
+    // broker window (Angel One's account about 08:06; Shoonya's after its own login, about 08:20), and the one Telegram message that used to go at 08:10
     // goes once, at the end, when both logins and the activation are known (2026-11-19).
     // REAL MONEY: every login and activation step has no retries (a second run would resend a refused PIN or
     // activate twice) and a step cut off mid-run is never repeated unasked (resume refuses; chain.ts). What a
-    // failure skips: the Angel One check never stops anything; a failed Quantiply · Angel One login skips only
-    // that account's switch-on (Shoonya's own switch-on does not depend on it; the 09:19 `morning-topup` chain
-    // enables what is left); a failed AlgoTest login skips nothing (the old 08:11 job did not depend on the login:
+    // failure skips: nothing. The Angel One check never stops anything; each switch-on logs in by itself and
+    // reports (the 09:19 `morning-topup` chain enables what is left); a failed AlgoTest login skips nothing (the old 08:11 job did not depend on the login:
     // the activation reads its own state and reports each broker not logged in). A step past its latest useful
     // time is not run and is NAMED in the alert (`alertLate`), never waited for; the logins keep the old
     // `broker-login` window (to 15:00), the switch-ons and the activation theirs (09:05, 12:40).
@@ -247,7 +307,7 @@ const BASE_JOBS: Job[] = [
     // (`algotest-activate`; the message step needs none), the span the old jobs held it.
     id: 'morning-open',
     description:
-      "The morning, in order (BL-234 Phase 4): Angel One's SmartAPI check (the fallback data source), the Quantiply · Angel One login and Kite's (BL-172), Quantiply's switch-on of today's algos on each account, Angel One then Shoonya (BL-139 Phase 4: the clientwise MTM SL kept at the Settings figure, then today's algos from last evening's upload, REAL MONEY), AlgoTest's broker logins from 08:16 (Finvasia, Angel One; then Quantiply · Shoonya), last evening's list activated on AlgoTest's /live (BL-197 Phase 2, REAL MONEY: a list switched in after 16:40 is exported, uploaded and set up first), and one Telegram message with the logins and the Quantiply switch-on. What a failure skips: a failed Quantiply · Angel One login skips only that account's switch-on, a failed AlgoTest login nothing (the activation reports each broker not logged in); a step past its latest time is not run and the alert names it",
+      "The morning, in order (BL-234 Phase 4): Angel One's SmartAPI check (the fallback data source), the Quantiply · Angel One login and Kite's (BL-172), that account's Quantiply switch-on (BL-139 Phase 4: the clientwise MTM SL kept at the Settings figure, then today's algos from last evening's upload, REAL MONEY), AlgoTest's broker logins from 08:16 (Angel One on algotest.in, Finvasia on shoonya.algotest.in; then Quantiply · Shoonya), the Quantiply switch-on of Shoonya's account, each AlgoTest row's MTM SL set as that broker's stop (stop loss only, before 09:15), last evening's list activated on AlgoTest's /live (BL-197 Phase 2, REAL MONEY: a list switched in after 16:40 is exported, uploaded and set up first), and one Telegram message with the logins and the Quantiply switch-on. A failed login skips nothing (each switch-on logs in by itself, the activation reports each broker not logged in); a step past its latest time is not run and the alert names it",
     schedule: { at: '08:00', on: tradingDays, label: 'trading days 08:00' },
     steps: [],
     chain: [
@@ -274,7 +334,9 @@ const BASE_JOBS: Job[] = [
         id: 'quantiply-login',
         argv: ['node_modules/.bin/tsx', 'src/local-login.ts', '--part', 'quantiply'],
         cwd: BROKER_LOGIN,
-        timeoutMinutes: 15,
+        // longer than local-login.ts's own limit for the part (`runLimitMinutes`), so a hung login is ended
+        // there, handed to GitHub and written down, not killed here
+        timeoutMinutes: 20,
         onFail: 'continue',
         // the old `broker-login` window (7 h from its slot: Quantiply any time, Kite too). The switch-on
         // below stops at 09:05: after that the 09:19 top-up chain's enable is the way in
@@ -287,7 +349,8 @@ const BASE_JOBS: Job[] = [
       },
       {
         // Quantiply · Angel One's account. The two accounts write their report to one file
-        // (`morning-report.ts --path`); the last step sends it. Needs this account's login.
+        // (`morning-report.ts --path`); the last step sends it. No `requires`: it logs in by itself, and the
+        // login step exits 1 even when GitHub's backup then logs the account in (the old 08:10 job had none).
         id: 'quantiply-deploy',
         argv: [
           '/bin/sh',
@@ -297,7 +360,6 @@ const BASE_JOBS: Job[] = [
         cwd: BROKER_LOGIN,
         timeoutMinutes: 10,
         // no retries: a second attempt could act on a half-finished first
-        requires: ['quantiply-login'],
         onFail: 'continue',
         notAfter: '09:05',
         alertLate: true,
@@ -307,8 +369,26 @@ const BASE_JOBS: Job[] = [
           'Read the alert first: an algo it enabled must not be enabled again. Then: cd packages/broker-login && node_modules/.bin/tsx src/quantiply-deploy.ts --broker angelone --mode enable  (dry run; add --apply). Undo: --mode disable --day <session> --apply',
       },
       {
-        // Quantiply · Shoonya's account. It logs in by itself and does NOT wait on the Angel One login (the old
-        // 08:10 job needed none for either account), so one failed Angel One login leaves this one switched on.
+        // AlgoTest rejects broker logins before 08:16: the chain waits for it, so the login starts at 08:16.
+        id: 'algotest-login',
+        argv: ['node_modules/.bin/tsx', 'src/local-login.ts', '--part', 'algotest'],
+        cwd: BROKER_LOGIN,
+        timeoutMinutes: 33, // longer than `runLimitMinutes('algotest')`, as above
+        notBefore: '08:16',
+        // the old `broker-login` window (7 h from its slot; AlgoTest refuses broker logins after 15:40). The
+        // catch-up and the activation below stop at 12:40, the old `algotest-activate` window
+        notAfter: '15:00',
+        alertLate: true,
+        onFail: 'continue',
+        group: 'quantiply',
+        alertsItself: true,
+        fixHint:
+          'Read the login report first (a refused PIN must not be sent again). Then start "Daily broker login" by hand from GitHub Actions, or: cd packages/broker-login && node_modules/.bin/tsx src/local-login.ts --part algotest',
+      },
+      {
+        // Quantiply · Shoonya's account, after its own broker login (the last part of `algotest-login`), as
+        // before the chain: whether Quantiply takes the MTM SL, the broker and the enable before that day's
+        // Shoonya login was never verified. No `requires`: it logs in by itself.
         id: 'quantiply-deploy-shoonya',
         argv: [
           '/bin/sh',
@@ -327,21 +407,18 @@ const BASE_JOBS: Job[] = [
           'Read the alert first: an algo it enabled must not be enabled again. Then: cd packages/broker-login && node_modules/.bin/tsx src/quantiply-deploy.ts --broker finvasia --mode enable  (dry run; add --apply). Undo: --mode disable --day <session> --apply',
       },
       {
-        // AlgoTest rejects broker logins before 08:16: the chain waits for it, so the login starts at 08:16.
-        id: 'algotest-login',
-        argv: ['node_modules/.bin/tsx', 'src/local-login.ts', '--part', 'algotest'],
+        // 2026-11-27: each AlgoTest row's book stop (Settings › Automation's MTM SL), before anything is
+        // activated. It reports its own failure (--soft-fail) and never holds the activation back.
+        id: 'algotest-stop',
+        argv: ['node_modules/.bin/tsx', 'src/broker-stop.ts', '--apply', '--soft-fail'],
         cwd: BROKER_LOGIN,
-        timeoutMinutes: 25,
-        notBefore: '08:16',
-        // the old `broker-login` window (7 h from its slot; AlgoTest refuses broker logins after 15:40). The
-        // catch-up and the activation below stop at 12:40, the old `algotest-activate` window
-        notAfter: '15:00',
-        alertLate: true,
+        timeoutMinutes: 10,
         onFail: 'continue',
+        notAfter: '12:40',
+        holdId: 'algotest-activate',
         group: 'quantiply',
-        alertsItself: true,
         fixHint:
-          'Read the login report first (a refused PIN must not be sent again). Then start "Daily broker login" by hand from GitHub Actions, or: cd packages/broker-login && node_modules/.bin/tsx src/local-login.ts --part algotest',
+          "AlgoTest's broker stop may not be set for today: check it on My Brokers before 09:15, or: cd packages/broker-login && node_modules/.bin/tsx src/broker-stop.ts  (dry run; add --apply)",
       },
       {
         // 2026-11-05: a row switched after 16:40 to a list no row had then has no export or upload.
@@ -386,7 +463,7 @@ const BASE_JOBS: Job[] = [
         holdId: 'algotest-activate',
         group: 'quantiply',
         fixHint:
-          "First read each strategy's Deployed count on algotest.in/live (the alert says what it showed): one already deployed must not be activated again. Activate only the rest by hand (Activate, tick both brokers); then: cd packages/broker-login && node_modules/.bin/tsx src/strategy-deploy.ts --latest t1 --morning  (dry run)",
+          "First read each strategy's Deployed count on /live, algotest.in or shoonya.algotest.in for Shoonya (the alert says what it showed): one already deployed must not be activated again. Activate only the rest by hand (Activate, tick both brokers); then: cd packages/broker-login && node_modules/.bin/tsx src/strategy-deploy.ts --latest t1 --morning  (dry run)",
       },
       {
         // The one message: both logins (the status file), then each Quantiply account's switch-on report. When
@@ -411,102 +488,53 @@ const BASE_JOBS: Job[] = [
   },
   fyersReminder('fyers-login-reminder', '08:05', 'morning', 1), // after ~09:05 the pick is near
   {
-    // BL-142: the 14:15 orders read the Kite holdings and free cash, and a Kite token dies at
-    // 06:00. When Kite is the holdings source and today has no valid login, Telegram the owner
-    // to log in, with a link to the hosted Broker logins page (a phone login works). Says nothing
-    // when the login is fine or Kite is not used.
-    id: 'kite-login-reminder',
-    description: 'Kite: remind to log in before the 14:15 orders',
-    schedule: { at: '13:30', on: FRIDAY, label: 'Fri 13:30' },
-    steps: [['uv', 'run', 'mbt', 'kite', 'remind', '--send']],
-    cwd: MOMENTUM,
-    timeoutMinutes: 5,
-    retries: 0,
-    retryDelayMinutes: 0,
-    catchUpHours: 0.5, // after ~14:00 a reminder comes too late for 14:15
-    group: 'catalog',
-    fixHint: 'cd packages/momentum-backtesting && uv run mbt kite login',
-  },
-  {
-    // The same on a trading Monday, before the open: Kite's holdings, free cash and fills.
-    id: 'kite-login-reminder-monday',
-    description: 'Kite: remind to log in before the Monday open',
-    schedule: { at: '08:45', on: TRADING_MONDAY, label: 'trading Mondays 08:45' },
-    steps: [['uv', 'run', 'mbt', 'kite', 'remind', '--send', '--when', 'monday']],
-    cwd: MOMENTUM,
-    timeoutMinutes: 5,
-    retries: 0,
-    retryDelayMinutes: 0,
-    catchUpHours: 0.5,
-    group: 'catalog',
-    fixHint: 'cd packages/momentum-backtesting && uv run mbt kite login',
-  },
-  {
-    // BL-051 Phase 3: the headline's orders before the close. With a signal delay of 1 the
-    // decision is already fixed by last Friday's ranks, so they can be placed at 14:15.
+    // Owner, 2026-12-25: the one Momentum message of the week, on the morning the orders are
+    // placed. The names were fixed and saved the Friday evening before (`momentum-next-orders`);
+    // this sizes them on this morning's Kite (logged in at 08:02) and prices. It tries again every
+    // five minutes, and by 10:00 says what is wrong instead. The scheduler's own timeout alert
+    // covers a run that hangs past that.
     id: 'momentum-orders',
-    description: 'Momentum: your orders for the headline favourite',
-    schedule: { at: '14:15', on: FRIDAY, label: 'Fri 14:15' },
-    steps: [['uv', 'run', 'mbt', 'orders', 'run', '--send']],
+    description: "Momentum: the order day's orders on this morning's Kite holdings",
+    schedule: { at: '09:35', on: ORDER_DAY, label: 'Fri 09:35 (the session before a holiday Fri)' },
+    steps: [['uv', 'run', 'mbt', 'orders', 'run', '--send', '--until', '10:00']],
     cwd: MOMENTUM,
-    timeoutMinutes: 20,
-    retries: 1,
-    retryDelayMinutes: 5,
-    catchUpHours: 1, // orders after ~15:15 are too late to place before the close
+    timeoutMinutes: 40,
+    retries: 0, // the command retries itself, and sends one message
+    retryDelayMinutes: 0,
+    catchUpHours: 5, // orders after ~14:35 leave little time to place them before the close
     group: 'catalog',
     alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-orders.log`,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt orders run',
   },
   {
-    // Owner, 2026-11-05: with a signal delay of 1 the names are fixed by last Friday's ranks, so
-    // Friday's orders can be shown the evening before. `mbt orders tentative` plans them exactly
-    // as the 14:15 run will (lots included) and writes only tentative_orders.json in the state
-    // dir: no orders row, no lot booking, no pending lot. One Telegram, headed tentative; This
-    // week shows the plan until Friday's real orders exist. Kite logs in with the morning login (`morning-open`) every trading day,
-    // so the holdings are usually as last read; the plan says so.
-    id: 'momentum-orders-tentative',
-    description: "Momentum: Friday's orders planned early (tentative), nothing saved",
-    schedule: { at: '18:30', on: THURSDAY, label: 'Thu 18:30' },
-    steps: [['uv', 'run', 'mbt', 'orders', 'tentative', '--send']],
-    cwd: MOMENTUM,
-    timeoutMinutes: 20,
-    retries: 1,
-    retryDelayMinutes: 10,
-    catchUpHours: 12, // any time before Friday morning is still early
-    group: 'catalog',
-    // the CLI sends no alert on an uncaught failure: the scheduler's failure alert is the one
-    alertsItself: false,
-    fixHint: 'cd packages/momentum-backtesting && uv run mbt orders tentative --send',
-  },
-  {
     id: 'momentum-preview',
     description: 'Momentum weekly preview on live prices',
     schedule: { at: '14:40', on: FRIDAY, label: 'Fri 14:40' },
-    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'preview']],
+    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'preview', '--no-send']],
     cwd: MOMENTUM,
     timeoutMinutes: 30,
     retries: 1,
     retryDelayMinutes: 5,
     catchUpHours: 0.5, // a preview after ~15:15 is too late to trade on
     group: 'catalog',
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-preview.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt weekly --run preview',
   },
   {
     id: 'momentum-final',
     description: 'Momentum weekly final signal',
     schedule: { at: '16:45', on: FRIDAY, label: 'Fri 16:45' },
-    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'final']],
+    steps: [['uv', 'run', 'mbt', 'weekly', '--run', 'final', '--no-send']],
     cwd: MOMENTUM,
     timeoutMinutes: 45,
     retries: 1,
     retryDelayMinutes: 10,
     catchUpHours: 48,
     group: 'catalog',
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-final.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt weekly --run final',
   },
   {
@@ -528,6 +556,7 @@ const BASE_JOBS: Job[] = [
         'custom_index',
         '--only-dataset',
         'broad',
+        '--no-send',
       ],
     ],
     cwd: MOMENTUM,
@@ -538,6 +567,7 @@ const BASE_JOBS: Job[] = [
     group: 'catalog',
     needs: ['home', 'gui'],
     logFile: `${MOMENTUM}/data/launchd-weekly-stock-ingest.log`,
+    quiet: true,
     fixHint:
       'cd packages/momentum-backtesting && uv run mbt stocks sync && uv run mbt weekly --run final --only-dataset stock --only-dataset custom_index --only-dataset broad',
   },
@@ -558,21 +588,22 @@ const BASE_JOBS: Job[] = [
     retryDelayMinutes: 15,
     catchUpHours: 48,
     group: 'catalog',
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt journal score',
   },
   {
     id: 'momentum-journal-check',
     description: "Check this week's forward journal recorded every favourite",
     schedule: { at: '21:00', on: FRIDAY, label: 'Fri 21:00' },
-    steps: [['uv', 'run', 'mbt', 'journal', 'check', '--send']],
+    steps: [['uv', 'run', 'mbt', 'journal', 'check']],
     cwd: MOMENTUM,
     timeoutMinutes: 15,
     retries: 1,
     retryDelayMinutes: 10,
     catchUpHours: 48,
     group: 'catalog',
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-journal-check.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt journal check --send',
   },
   {
@@ -580,7 +611,7 @@ const BASE_JOBS: Job[] = [
     description:
       "Check the owner's live-money rules (drawdown, trailing, money gate) against the followed money",
     schedule: { at: '21:30', on: FRIDAY, label: 'Fri 21:30' },
-    steps: [['uv', 'run', 'mbt', 'live-rules', 'check', '--send']],
+    steps: [['uv', 'run', 'mbt', 'live-rules', 'check']],
     cwd: MOMENTUM,
     // Runs the four frozen configs through the latest week, like `mbt search track`.
     timeoutMinutes: 30,
@@ -588,9 +619,8 @@ const BASE_JOBS: Job[] = [
     retryDelayMinutes: 15,
     catchUpHours: 48,
     group: 'catalog',
-    // The command sends its own message, including when it cannot run or the data is stale.
-    alertsItself: true,
     logFile: `${MOMENTUM}/data/launchd-weekly-live-rules.log`,
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt live-rules check --send',
   },
   {
@@ -600,18 +630,33 @@ const BASE_JOBS: Job[] = [
     // After the 19:30 stock sync and the evening's other catalog jobs. Read-only on the
     // catalog (it writes only its baseline file in the Momentum state folder).
     schedule: { at: '22:00', on: FRIDAY, label: 'Fri 22:00' },
-    steps: [['uv', 'run', 'mbt', 'verify', 'history', '--send']],
+    steps: [['uv', 'run', 'mbt', 'verify', 'history']],
     cwd: MOMENTUM,
     timeoutMinutes: 15,
     retries: 1,
     retryDelayMinutes: 10,
     catchUpHours: 48,
     group: 'catalog',
-    // A restated history is its own Telegram and exits 0 once Telegram took it; an undelivered
-    // one exits 1 (retried, red on the Jobs page), and a check that cannot run sends its own
-    // message and exits 1.
-    alertsItself: true,
+    // A restated history exits 1: red on the Jobs page until it is accepted.
+    quiet: true,
     fixHint: 'cd packages/momentum-backtesting && uv run mbt verify history --send',
+  },
+  {
+    // Owner, 2026-12-25: with a signal delay of 1 tonight's ranks fix next Friday's trades, so
+    // they are calculated and saved now, after every other Friday job. Sends nothing when all is
+    // well; one message when they could not be calculated or a live-money rule needs the owner.
+    id: 'momentum-next-orders',
+    description: "Momentum: next Friday's orders calculated and saved in the database",
+    schedule: { at: '22:15', on: FRIDAY, label: 'Fri 22:15' },
+    steps: [['uv', 'run', 'mbt', 'orders', 'next', '--send']],
+    cwd: MOMENTUM,
+    timeoutMinutes: 30,
+    retries: 0, // each try would send its own message
+    retryDelayMinutes: 0,
+    catchUpHours: 48,
+    group: 'catalog',
+    alertsItself: true,
+    fixHint: 'cd packages/momentum-backtesting && uv run mbt orders next',
   },
   {
     id: 'options-rotation-pick',
@@ -660,7 +705,7 @@ const BASE_JOBS: Job[] = [
       "cd packages/option-backtesting && uv run obt rotation live-board refresh  (one refresh now, the same as the card's Refresh button)",
   },
   {
-    // BL-234 Phase 2: what used to be six jobs from 15:30 to 15:55, as one chain. Each step starts when
+    // BL-234 Phase 2: what used to be jobs from 15:30 to 15:55, as one chain. Each step starts when
     // the one before it ends (a clock time only where one is real: every pick has exited at 15:28,
     // and the evening collector's Angel One login starts 15:45), and a failed step never stops the
     // next ones: `quantiply-disable` is the safety net (a Quantiply algo left enabled trades again on
@@ -668,7 +713,7 @@ const BASE_JOBS: Job[] = [
     // overlap another Quantiply job's (the TOTP window stamp in quantiply-session.ts spaces them).
     id: 'close-out',
     description:
-      "The close of the session, in order (BL-234): the Fyers login re-check, the 15:35 AlgoTest deploy check (a strategy with an execution day ticked would trade again on its own), the live capture (BL-141: every strategy that ran today, read from AlgoTest and Quantiply), the Quantiply switch-off (BL-139: the algos the tool made for today or earlier that are still enabled), Angel One's free margin at the close (BL-168), and the capture's retry. A step that fails does not stop the others; the failure alert names each step with its own fix",
+      "The close of the session, in order (BL-234): the Fyers login re-check, the 15:35 AlgoTest deploy check (a strategy with an execution day ticked would trade again on its own), the live capture (BL-141: every strategy that ran today, read from AlgoTest and Quantiply), the Quantiply switch-off (BL-139: the algos the tool made for today or earlier that are still enabled), and the capture's retry. A step that fails does not stop the others; the failure alert names each step with its own fix",
     schedule: { at: '15:30', on: tradingDays, label: 'trading days 15:30' },
     steps: [],
     chain: [
@@ -694,7 +739,8 @@ const BASE_JOBS: Job[] = [
         // 15:35: every pick has exited. Never run late: it was not caught up before either.
         notBefore: '15:35',
         notAfter: '15:45',
-        fixHint: 'Open algotest.in/live and untick the execution days of the T1 strategies',
+        fixHint:
+          'Open /live on the site the alert names (algotest.in, or shoonya.algotest.in for Shoonya) and untick the execution days of the T1 strategies',
       },
       {
         id: 'live-capture',
@@ -726,21 +772,6 @@ const BASE_JOBS: Job[] = [
         onFail: 'continue',
         fixHint:
           'In Quantiply, switch off every "Core · " / "T1 · " algo that is still enabled; then check with: cd packages/broker-login && node_modules/.bin/tsx src/quantiply-deploy.ts --broker angelone --mode check',
-      },
-      {
-        id: 'contract-notes-capital',
-        argv: ['uv', 'run', 'obt', 'realised', 'capital'],
-        cwd: OPTIONS,
-        timeoutMinutes: 10,
-        retries: 1,
-        retryDelayMinutes: 15,
-        onFail: 'continue',
-        // BL-168 Phase 4: the Trade book's capital line, one guarded SmartAPI login (it waits behind
-        // the evening collector's, if any). Finvasia is not read: its only figure is AlgoTest's, and
-        // an AlgoTest login now would collide with the live capture; its capital is typed on the page.
-        notBefore: '15:50',
-        fixHint:
-          'Check the ANGELONE_* settings in .env, then run it by hand: cd packages/option-backtesting && uv run obt realised capital',
       },
       {
         id: 'live-capture-retry',
@@ -812,7 +843,11 @@ const BASE_JOBS: Job[] = [
     timeoutMinutes: 120,
     retries: 1,
     retryDelayMinutes: 60,
-    catchUpHours: 7 * 24, // any time that week
+    catchUpHours: 7 * 24, // any day that week
+    // A catch-up at 15:38 on 2026-12-07 held the catalog until 17:35 and the evening waited. Both
+    // attempts and the delay take up to 5 hours, so on a trading day it starts by 10:30 and is over
+    // before the 15:45 evening; never at night, when the MCX jobs need the catalog.
+    catchUpBetween: (day) => (tradingDays(day) ? ['09:30', '10:30'] : ['09:30', '18:00']),
     group: 'catalog', // tdata backup CHECKPOINTs the catalog
     fixHint:
       'Plug in the SSD, then: cd packages/trading-data && uv run tdata backup --to "/Volumes/RAHUL\'S SSD/TradingData"',
@@ -862,8 +897,8 @@ const BASE_JOBS: Job[] = [
   },
   {
     // BL-219: the forward paper test of GOLDM Dir in the expiry week (BL-218's one pass). Read-only:
-    // nothing here places an order. At 18:00 on a window weekday it reads Fyers' live quotes for
-    // the future and the two entry contracts (bid, ask) and keeps them beside the journal; outside
+    // nothing here places an order. At 18:00 on a window weekday it reads live quotes (Fyers, else Angel One
+    // when Fyers has no usable token) for the future and the two entry contracts (bid, ask) and keeps them beside the journal; outside
     // a gold expiry window (the last five sessions before an option expiry from 2026-11-27) the
     // command prints that and exits 0.
     id: 'mcx-forward-spread',
@@ -878,7 +913,38 @@ const BASE_JOBS: Job[] = [
     noRetryExitCodes: [2],
     catchUpHours: 0.1,
     fixHint:
-      'Log in to Fyers, then run: uv run --directory packages/option-backtesting obt mcx-forward spread (only meaningful at about 18:00 on a gold expiry-window weekday)',
+      'Neither Fyers nor Angel One could be read (the log says why): log in to Fyers or fix the Angel One login, then run: uv run --directory packages/option-backtesting obt mcx-forward spread (only meaningful at about 18:00 on a gold expiry-window weekday)',
+  },
+  {
+    // BL-242: the same read-only snapshot for the silver forward test (SILVERM Dir, the week before
+    // expiry, entered at 17:05). Reads the live bid/ask of the silver future and the ATM pair at
+    // 17:05 on a window weekday (the five sessions before an expiry week, from the 28 Dec 2026
+    // expiry); outside a window the command prints that and exits 0. Nothing is ordered.
+    id: 'mcx-forward-spread-silver',
+    description:
+      "Silver Dir forward test (BL-242): at 17:05 on a week-before-expiry window weekday, the live bid/ask of the silver future and the ATM call and put (`obt mcx-forward spread --rule silverm-dir-before`), kept to compare the real spread with the backtest's 1% slippage. Read-only; does nothing outside a window",
+    schedule: { at: '17:05', on: onWeekdays(1, 2, 3, 4, 5), label: 'weekdays 17:05' },
+    steps: [
+      [
+        'uv',
+        'run',
+        '--directory',
+        OPTIONS,
+        'obt',
+        'mcx-forward',
+        'spread',
+        '--rule',
+        'silverm-dir-before',
+      ],
+    ],
+    cwd: '.',
+    timeoutMinutes: 5,
+    retries: 1,
+    retryDelayMinutes: 2, // a retry past ~17:10 would read quotes after the entry minute
+    noRetryExitCodes: [2],
+    catchUpHours: 0.1,
+    fixHint:
+      'Neither Fyers nor Angel One could be read (the log says why): log in to Fyers or fix the Angel One login, then run: uv run --directory packages/option-backtesting obt mcx-forward spread --rule silverm-dir-before (only meaningful at about 17:05 on a silver week-before-expiry window weekday)',
   },
   {
     // BL-219: after the nightly collector. Scores the session just closed (and any window session
@@ -887,7 +953,7 @@ const BASE_JOBS: Job[] = [
     // is yesterday's. Group `catalog`: it queues behind the 23:31 collector and the 21:00 T1 job.
     id: 'mcx-forward-score',
     description:
-      "Gold Dir forward test (BL-219): score the MCX session just closed (`obt mcx-forward score`): extend the gold contract calendar from the live master, fetch the settling future's day, simulate the frozen BL-218 rule on the collected option bars, append the session to the paper journal and send one private Telegram line. Nothing is ever ordered. Does nothing outside a gold expiry window",
+      "Gold and silver Dir forward tests (BL-219, BL-242): score the MCX session just closed (`obt mcx-forward score`, every rule): extend each root's contract calendar from the live master, fetch the settling future's day, simulate the frozen BL-218 rule on the collected option bars, append the session to that rule's paper journal and send one private Telegram line. Nothing is ever ordered. Does nothing outside a rule's expiry window",
     schedule: {
       at: '01:30',
       on: onWeekdays(2, 3, 4, 5, 6),
@@ -944,13 +1010,13 @@ const BASE_JOBS: Job[] = [
     // message, each platform's upload and the T1 recheck go on whatever the one before did, and the
     // alert names each step with its own fix. Both platforms' uploads must be in by next morning
     // (the `morning-open` logins and activation), which is the real deadline.
-    // The groups: the data steps write the catalog (`catalog`); the Quantiply steps log in to
-    // Quantiply (`quantiply`), so they start after the close-out's switch-off, which is listed
-    // before this chain. The AlgoTest steps have none. A run holds the groups of the steps that run
-    // (an Apply now of one platform holds only that platform's).
+    // The groups: the data steps write the catalog (`catalog`); the AlgoTest and Quantiply
+    // steps share the platform-login group (`quantiply`), so they start after the close-out's switch-off, which is listed
+    // before this chain. A run holds a group only while the step in hand uses it: a step lets go of
+    // the groups it does not use and takes its own again when it needs it.
     id: 'evening',
     description:
-      "The evening, in order (BL-234): collect the day's 1-minute option data and run every leg-wise strategy (`obt daily`), store the rotation results (BL-058), rebuild the derived tables, store the T1 track's results (a T1 problem alerts itself and never stops the rest); at 16:00 or when the data is in, send the day's rotation result (BL-125); then put tomorrow's expected picks into AlgoTest (BL-137: export, replace, set up execution; never deploys) and into Quantiply (BL-139: export, create, delete the finished algos; never enables), each only once its switch (`ALGOTEST_UPLOAD`, `QUANTIPLY_UPLOAD`) is on; last, the T1 catch-up: store a T1 day that is still missing and send its part of the result. A step that fails does not stop the ones that do not need it; the failure alert names each step with its own fix",
+      "The evening, in order (BL-234): collect the day's 1-minute option data and run every leg-wise strategy (`obt daily`), read Angel One's free margin at the close (BL-168), store the rotation results (BL-058), rebuild the derived tables, store the T1 track's results (a T1 problem alerts itself and never stops the rest); at 16:00 or when the data is in, send the day's rotation result (BL-125); then put tomorrow's expected picks into AlgoTest (BL-137: export, replace, set up execution; never deploys) and into Quantiply (BL-139: export, create, delete the finished algos; never enables), each only once its switch (`ALGOTEST_UPLOAD`, `QUANTIPLY_UPLOAD`) is on; last, the T1 catch-up: store a T1 day that is still missing and send its part of the result. A step that fails does not stop the ones that do not need it; the failure alert names each step with its own fix",
     schedule: { at: '15:45', on: tradingDays, label: 'trading days 15:45' },
     steps: [],
     chain: [
@@ -964,8 +1030,35 @@ const BASE_JOBS: Job[] = [
         retries: 3,
         retryDelayMinutes: 90,
         group: 'catalog',
+        groupWaitMinutes: CATALOG_WAIT_MINUTES,
+        repeatAfterCut: true,
         fixHint:
           'Log in to Fyers, then run: uv run --directory packages/option-backtesting obt daily && uv run --directory packages/option-backtesting obt rotation update && uv run --directory packages/option-backtesting obt rotation update --track t1',
+      },
+      {
+        id: 'contract-notes-capital',
+        argv: ['uv', 'run', 'obt', 'realised', 'capital'],
+        cwd: OPTIONS,
+        // BL-168 Phase 4: the Trade book's capital line, one guarded SmartAPI login. Right after
+        // `collect`, never beside it: both use the Angel One login lock, and as a 15:50 close-out step
+        // it gave up 8 times with "data is being collected right now" (Nov-Dec 2026). Finvasia is not
+        // read; its capital is typed on the page.
+        // Short, since the rest of the evening waits behind it: 6 minutes covers the lock's 3 and the
+        // 1-minute cool-down. The one retry is for a network blip: a refused login is held for 15
+        // minutes by the guard, so it is not sent again.
+        timeoutMinutes: 6,
+        retries: 1,
+        retryDelayMinutes: 2,
+        onFail: 'continue',
+        keepsGroups: true,
+        repeatAfterCut: true,
+        // The figure can only be read on the day, so it is read even when the collection failed, and
+        // not after midnight, when it would be recorded for the wrong day.
+        evenIfEnded: true,
+        notBefore: '15:50',
+        notAfter: '23:55',
+        fixHint:
+          'Check the ANGELONE_* settings in .env, then run it by hand the same day: cd packages/option-backtesting && uv run obt realised capital',
       },
       {
         id: 'rotation-update',
@@ -975,6 +1068,8 @@ const BASE_JOBS: Job[] = [
         retries: 3,
         retryDelayMinutes: 90,
         group: 'catalog',
+        groupWaitMinutes: CATALOG_WAIT_MINUTES,
+        repeatAfterCut: true,
         fixHint:
           'Log in to Fyers, then run: uv run --directory packages/option-backtesting obt daily && uv run --directory packages/option-backtesting obt rotation update && uv run --directory packages/option-backtesting obt rotation update --track t1',
       },
@@ -986,6 +1081,8 @@ const BASE_JOBS: Job[] = [
         retries: 3,
         retryDelayMinutes: 90,
         group: 'catalog',
+        groupWaitMinutes: CATALOG_WAIT_MINUTES,
+        repeatAfterCut: true,
         fixHint:
           'Log in to Fyers, then run: uv run --directory packages/option-backtesting obt daily && uv run --directory packages/option-backtesting obt rotation update && uv run --directory packages/option-backtesting obt rotation update --track t1',
       },
@@ -1009,12 +1106,14 @@ const BASE_JOBS: Job[] = [
         cwd: '.',
         timeoutMinutes: 90,
         group: 'catalog',
+        groupWaitMinutes: CATALOG_WAIT_MINUTES,
+        repeatAfterCut: true,
         fixHint:
           'uv run --directory packages/option-backtesting obt rotation update --track t1  (add --backfill to fill every missing day), then obt rotation result',
       },
       {
         id: 'result',
-        // The 16:00 message (BL-125): Adaptive's and the T1 track's one-lot net paper gain and
+        // The 16:00 message (BL-125): Tuned Adaptive's (the T1 track's) one-lot net paper gain and
         // tomorrow's strategies in full. Never before 16:00. An attempt that finds Adaptive (or,
         // before 16:25, T1) incomplete exits 2 and is retried every 5 minutes to about 16:35; the
         // message goes at 16:25 at the latest, the T1 part later if it was missing. Sent markers make
@@ -1038,6 +1137,28 @@ const BASE_JOBS: Job[] = [
         notBefore: '16:00',
         fixHint:
           'If the evening run only finished on a later retry, its last step sends the result itself; otherwise: uv run --directory packages/option-backtesting obt rotation result  (the evening run must have stored the results first; add --force to resend)',
+      },
+      // A T1 day `t1-update` missed is tried once more before the uploads: they read the list the
+      // message saved, and T1's is saved only when its result goes out. No retries, so it never
+      // holds the uploads; `t1-catch-up` at the end is the retried net.
+      {
+        id: 't1-retry',
+        argv: ['uv', 'run', '--directory', OPTIONS, 'obt', 'rotation', 'update', '--track', 't1'],
+        cwd: '.',
+        timeoutMinutes: 20,
+        onFail: 'continue',
+        group: 'catalog',
+        repeatAfterCut: true,
+        fixHint:
+          'uv run --directory packages/option-backtesting obt rotation update --track t1, then obt rotation result',
+      },
+      {
+        id: 't1-message',
+        argv: ['uv', 'run', '--directory', OPTIONS, 'obt', 'rotation', 'result'],
+        cwd: '.',
+        timeoutMinutes: 10,
+        onFail: 'continue',
+        fixHint: 'uv run --directory packages/option-backtesting obt rotation result',
       },
       // AlgoTest (BL-137, BL-197). The export exits 2 while the day's results are incomplete; here
       // they are complete by construction. Exit 3 (a conflict, a read-back that differs, a delete
@@ -1063,6 +1184,7 @@ const BASE_JOBS: Job[] = [
         retryDelayMinutes: 60,
         onFail: 'continue',
         group: 'quantiply',
+        repeatAfterCut: true,
         holdId: 'algotest-evening',
         fixHint:
           'cd packages/option-backtesting && uv run obt rotation algotest-export --from-settings --next; then cd ../broker-login && node_modules/.bin/tsx src/strategy-upload.ts --from-settings --mode evening (add --apply once the plan looks right); then node_modules/.bin/tsx src/strategy-deploy.ts --latest t1 --setup (add --apply likewise)',
@@ -1138,6 +1260,7 @@ const BASE_JOBS: Job[] = [
         retryDelayMinutes: 60,
         onFail: 'continue',
         group: 'quantiply',
+        repeatAfterCut: true,
         holdId: 'quantiply-evening',
         fixHint:
           'cd packages/option-backtesting && uv run obt rotation quantiply-export --from-settings --next; then cd ../broker-login && node_modules/.bin/tsx src/quantiply-upload.ts --broker angelone|finvasia --from-settings --mode evening (add --apply once the plan looks right)',
@@ -1170,6 +1293,7 @@ const BASE_JOBS: Job[] = [
         retryDelayMinutes: 60,
         onFail: 'continue',
         group: 'catalog',
+        repeatAfterCut: true,
         fixHint:
           'uv run --directory packages/option-backtesting obt rotation update --track t1  (add --backfill to fill every missing day), then obt rotation result',
       },
@@ -1188,8 +1312,14 @@ const BASE_JOBS: Job[] = [
     retries: 0,
     retryDelayMinutes: 0,
     catchUpHours: 7.25, // until 23:00
-    // A restart in the middle resumes at the first step not done; a step that was running is never
-    // repeated unasked (the alert says so).
+    // Starting values (owner, 2026-12-17), from one evening of the chain's own history.
+    deadlines: [
+      { by: '17:30', steps: ['algotest-upload', 'algotest-setup', 'quantiply-upload'] },
+      { by: '18:00', steps: ['contract-notes-capital'] },
+      { by: '21:00' },
+    ],
+    // A restart in the middle resumes at the first step not done. A data step or an export that was
+    // running is run again; an upload or a message is never repeated unasked (the alert says so).
     restartIfInterruptedUntil: '23:00',
     fixHint:
       'Each failed step in the alert names its own fix. Run the rest with: bun run --filter @ata/scheduler jobs run evening --resume',

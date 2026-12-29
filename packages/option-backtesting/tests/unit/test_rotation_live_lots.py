@@ -242,15 +242,15 @@ def test_the_evening_result_adds_what_the_lots_made():
         NORMAL,
     )
     assert result.as_traded(r) == (4, 2500.0)
-    text = result.render(r, None, boost={"adaptive": True})
-    assert "1 lot per strategy, after costs" in text
+    text = result.render(r, r, boost={"t1": True})
+    assert "1 lot each, after costs" in text
     assert "As traded (Dir ×2, 4 lots): " in text
-    assert "As traded" not in result.render(r, None)
+    assert "As traded" not in result.render(r, r)
     expiry = result.DailyResult(
         r.day, "Thu", r.gains, r.entry_hash, r.strategies, None, NIFTY_EXPIRY
     )
     assert result.as_traded(expiry) is None
-    assert "As traded" not in result.render(expiry, None, boost={"adaptive": True})
+    assert "As traded" not in result.render(expiry, expiry, boost={"t1": True})
 
 
 def test_tomorrows_tentative_list_says_the_lots():
@@ -266,11 +266,9 @@ def test_tomorrows_tentative_list_says_the_lots():
         None,
         NORMAL,
     )
-    text = messages.render_result(
-        "2026-10-29", (0.0, []), None, nxt, None, boost={"adaptive": True}
-    )
+    text = messages.render_result("2026-10-29", (0.0, []), nxt, boost=True)
     assert "🔢 4 lots · Dir ×2" in text and "N_dir_ITM1 · 2 lots" in text
-    assert "lots ·" not in messages.render_result("2026-10-29", (0.0, []), None, nxt, None)
+    assert "lots ·" not in messages.render_result("2026-10-29", (0.0, []), nxt)
 
 
 def test_the_messages_follow_only_platforms_whose_uploads_are_switched_on():

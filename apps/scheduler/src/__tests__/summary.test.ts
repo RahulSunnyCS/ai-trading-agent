@@ -23,6 +23,22 @@ describe('the Mac login in the morning summary (BL-172)', () => {
     expect(refused?.ok).toBe(false);
     expect(refused?.detail).toContain('Quantiply · Shoonya: Wrong Password');
   });
+
+  it("one part handed to GitHub never hides the other part's refusal (BL-234 Phase 4)", () => {
+    const handed = { ok: false, fallback: { parts: ['Quantiply · Angel One'], url: 'u' } };
+    const line = { name: 'Finvasia', status: 'FAIL', detail: 'Wrong Password' };
+    const refusal = {
+      ok: false,
+      fallback: null,
+      result: { algotest: [line], quantiply: null, quantiplyShoonya: null, fatal: null },
+    };
+    const both = localLoginCheck({ ...handed, parts: { quantiply: handed, algotest: refusal } });
+    expect(both?.ok).toBe(false);
+    expect(both?.detail).toContain('Finvasia: Wrong Password');
+    expect(
+      localLoginCheck({ ...handed, parts: { quantiply: handed, algotest: { ok: true } } }),
+    ).toBeNull();
+  });
 });
 
 describe("Kite's Friday and Monday login in the morning summary", () => {

@@ -48,12 +48,12 @@ traded.
 **Real fills** reconciles each lot's rebalance (see [This week](guide:momentum/this-week)) against
 its journal entry. Your fills come from the Kite contract notes, read each night; which lot each
 share belongs to comes from the lot ledger, or, until the next Friday run books them, from the
-14:15 orders.
+week's orders.
 
 | Column | What it shows |
 |---|---|
 | Signal | The journal's action and target weight. A new lot is bought from cash, so every name it holds is a Buy. |
-| Model shares, Orders | Whole shares at the target weight of the lot's budget at Friday's close; what the 14:15 orders said. |
+| Model shares, Orders | Whole shares at the target weight of the lot's budget at Friday's close; what the week's orders said. |
 | Done, Diff | Shares bought (or sold) for the lot, and the difference from the orders (or from the model when there were none). Shares added later in the week are counted here and shown in the tooltip. |
 | First-day price, vs Fri close, vs Mon open, vs orders | The average price of the first day's fills, and that price against the model's fill prices and the orders' price in basis points; positive means you paid more on a buy, or got less on a sell. Shares added later in the week are not measured. |
 | Charges | Your note's charges, shared by trade value; the tooltip has the model's charges on the same trades. |

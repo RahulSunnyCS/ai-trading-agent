@@ -299,6 +299,25 @@ the bulk call. It waits while a card shows `pending_square_off` and never calls 
 
 <a id="pending"></a>
 
+**Broker stop (read from the /live page's public JavaScript and the owner's signed-in page, 2026-11-27).**
+Each broker's card opens its "Broker Settings": Stop Loss, Target Profit, a trailing option.
+
+| Call | What |
+|---|---|
+| `GET /brokers` | each entry's `v2_settings.non_signal_settings.state`: `config` (`StopLoss`, `Target`, `OverallTrailSL`, `LockAndTrail`), `is_active`, `display_sl_value` |
+| `PUT /update-broker-settings/v2/<broker _id>?is_signal=false` | body: the four `config` fields; a null clears one |
+
+`src/broker-stop.ts` (the `morning-open` chain's `algotest-stop` step) uses both. Not yet seen: a save made by the
+tool, the stored sign of `StopLoss`, and whether yesterday's setting reads inactive next morning.
+
+**Shoonya's own site (2026-12-28).** `shoonya.algotest.in` is the same web app and API host
+(`api.algotest.in`) under Shoonya's name. Read from its public pages and scripts, nothing signed in:
+`/login` has one button, "Connect your Shoonya account", to
+`https://api.shoonya.com/OAuthlogin/authorize/oauth?client_id=Algotest`, which returns to
+`/sso-shoonya?code=…`; the page posts the code to the API and is then signed in. Its broker is
+`Broker.ShoonyaPartner`. Payments are enabled in its configuration, so a plan or credits may be
+needed there. How the jobs use it: `packages/broker-login/CLAUDE.md`, "Two AlgoTest sites".
+
 ## Pending actions → moved
 
 **Everything blocked on the repo owner now lives in [`/TODO.md`](../TODO.md)**,

@@ -63,6 +63,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 #: SmartAPI allows about 3 requests a second; one call every 0.4 s stays under it.
 PAUSE_S = 0.4
+#: The wait between tries once Angel One keeps refusing (`rate_budget_s`).
+RATE_PAUSE_S = 60.0
 DAILY_CHUNK_DAYS = 1000  # documented limit for ONE_DAY is ~2000 days a call
 INTRADAY_CHUNK_DAYS = 180  # FIFTEEN_MINUTE is documented to 200 days
 QUOTE_BATCH = 50  # tokens per market-quote request
@@ -357,6 +359,9 @@ class AngelSource:
         self.dead = False  # the session was rejected mid-run: serve nothing further
         self.why_not_fyers = why_not_fyers
         self.calls = 0
+        #: Seconds a long unattended fetch may spend waiting out a rate limit beyond the short
+        #: retries. 0 (a page or a quote) = give up after those, as before.
+        self.rate_budget_s = 0.0
 
     # -- mapping ----------------------------------------------------------------------------
     def _map(self) -> SymbolMap | None:
@@ -380,7 +385,8 @@ class AngelSource:
     def _call(self, path: str, body: dict) -> dict:
         headers = request_headers(self._session.api_key, self._session.public_ip, self._session.jwt)
         with self._lock:
-            for attempt in range(5):
+            attempt = 0
+            while True:
                 wait = self._last_call + self._pause_s - time.monotonic()
                 if wait > 0:
                     self._sleep(wait)
@@ -391,9 +397,16 @@ class AngelSource:
                 limited = status == 429 or any(word in message for word in _RATE_WORDS)
                 if (limited or status == 0) and attempt < 4:
                     self._sleep(2**attempt)
+                    attempt += 1
+                    continue
+                if limited and self.rate_budget_s > 0:
+                    # Angel One goes on refusing for minutes: asking the next stock instead loses
+                    # a whole stretch of the alphabet (25 Dec 2026).
+                    pause = min(RATE_PAUSE_S, self.rate_budget_s)
+                    self.rate_budget_s -= pause
+                    self._sleep(pause)
                     continue
                 return payload
-        return {"status": False, "message": "rate limited"}
 
     def _check(self, payload: dict, what: str) -> None:
         if payload.get("status"):

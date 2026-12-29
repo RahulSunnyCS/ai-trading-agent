@@ -468,7 +468,7 @@ def test_the_t1_track_applies_the_same_rule(tmp_path, monkeypatch):
     assert any(underlying_of(n) != index for n in c["unfiltered"]["core"])
     assert journal.verify(store.journal_path(root, "t1")) == []
     assert not store.journal_path(root).exists()
-    assert r.text.startswith("🧪 Tuned Adaptive (In Testing phase)")
+    assert r.text.startswith("🎯 Tuned Adaptive")
     assert f"⚡ Expiry day · {index} only" in r.text
     # the live list, the same morning, gets the same rule from the same code path
     live = pick.record(MONDAY, root, vix_open=14.01, now_fn=lambda: at)
@@ -515,7 +515,7 @@ def test_tomorrow_expects_the_filtered_picks_on_a_rule_day(rule_store, monkeypat
     assert nxt is not None and nxt.expiry_only == index and nxt.day == MONDAY
     assert nxt.dte_source == "master"
     assert (nxt.core, nxt.buy) == (core, buy)
-    text = messages.render_result(PRE, None, None, nxt)
+    text = messages.render_result(PRE, None, nxt)
     assert text.count(f"⚡ {index} only") == 1
 
     # a session that is not a rule day (before the date, same labels) is expected unfiltered

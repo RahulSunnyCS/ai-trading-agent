@@ -1,5 +1,5 @@
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import yaml
@@ -185,9 +185,10 @@ def test_source_endpoint_lists_angel_one_days_for_the_banner(client, monkeypatch
     from option_backtesting.legwise import source as day_source
 
     today = date.today()
+    other = today - timedelta(days=1)  # not today.replace(day=1): that is today on the 1st
     fake = {
         today: day_source.DaySource(today, "angelone", {"NIFTY": {"index_missing_minutes": 14}}),
-        today.replace(day=1): day_source.DaySource(today.replace(day=1), "fyers"),
+        other: day_source.DaySource(other, "fyers"),
     }
     monkeypatch.setattr(day_source, "day_sources", lambda root, since, until: fake)
     body = client.get("/legwise/source").json()

@@ -89,7 +89,8 @@ npm run stop-button -- --clear-hold       # lift the stop hold (Telegram's Resum
   that failed for a reason another machine could fix (`fallback`: dispatch inputs `only` (`both` = both brokers),
   `quantiply`, `quantiply_shoonya`; a refusal matching `REFUSED` never), and writes `<scheduler state>/broker-login/<IST
   day>.json` for the morning message and the 09:00 summary: each part's own body under `parts`, the top level the parts
-  combined (`combineParts`), so a part run again replaces only itself. The repository variable `LOCAL_LOGIN_DONE` (UTC
+  combined (`combineParts`), so a part run again replaces only itself and a whole login all of them (`nextParts`). `main.ts`
+  gets `runLimitMinutes(part)`, always less than the chain step's timeout, so a hung login is still handed over. The repository variable `LOCAL_LOGIN_DONE` (UTC
   day, so the workflow's crons skip) is set when the last asked part ends, and at once by a part that failed (the Mac
   tried; a refused PIN must not be sent again). The Quantiply part waits for the next TOTP window before its first
   code (the Angel One check ran on the same seed seconds before) and again after the login (the switch-on logs in
@@ -243,7 +244,10 @@ week, until disabled.
   09:25 deploy check reads the evening list too. Without `--morning` it deploys today's recorded picks (by hand).
   `--apply` and `--check` need `ALGOTEST_DEPLOY=on`. "Activate" opens the broker sheet (BL-197): it ticks every broker
   whose AlgoTest row uploads the list (`algotestDeployBrokers`, `checkBrokerSheet`), presses "Activate on n
-  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. It waits for /live's
+  Brokers" and expects "n Deployed" up by n; it stops at anything else that opens. The sheet opens empty and AlgoTest may tick brokers itself
+  once it has loaded (2026-11-30), so `broker-sheet.ts` waits for it to hold still before reading, sets the
+  ticks again (3 tries) if the page changed them, and `assertSheet` reads which brokers are ticked and their
+  quantities once more right before Activate. It waits for /live's
   "Broker Login n/m" (rendered after the rows; also read split over lines); a count the page does not show is
   unread (`brokersLoggedIn: null`, `brokerRefusal`), refused as such, never as "0/0", and every refusal saves a
   `deploy-refused` screenshot and HTML (2026-11-03).
@@ -252,7 +256,7 @@ week, until disabled.
   manifest's `accounts` (`alone` when one account trades alone) names copies, `T1 · <variant> · ×N`; the tool
   deploys the one-lot `T1 · <variant>` once, ticks only the accounts that trade it and sets each account's
   Quantity Multiplier on the broker sheet to its N (`broker-sheet.ts` `tickBrokers`: the card's own Increase /
-  Decrease buttons, the number and the card's `= N` total read back; anything else stops before Activate). A copy
+  Decrease buttons, visible only while the stepper is hovered, the number and the card's `= N` total read back; anything else stops before Activate). A copy
   with no one-lot strategy is deployed as it is at 1. The morning run also refuses an export whose manifest
   `settings_version` is not the settings' current version (`staleExport`; the exporter stamps it under
   `--from-settings` with a `settings_layout` hash, and `--only-missing` exports again only when the layout moved, otherwise restamps the version, so a save of capital or margin never changes the traded list), with a Telegram message; a hand
@@ -266,11 +270,46 @@ week, until disabled.
   A sheet set up before (its save button reads "Update Execution Settings": the morning activation reopens
   last evening's) is only checked for Candle Close and no day ticked, then closed with Cancel, never saved
   again (`src/live-sheet.ts`, tested against a stand-in page in `live-sheet.test.ts`).
+  The deployer's /live reads and the uploader's deployed check (what the evening run may delete) go
+  through `openLive` (`src/live-ready.ts`; the trade monitor's do not): it waits for the page's deployments call,
+  because the rows render first with "0 Deployed" and a click made then does nothing (2026-11-25, 2026-11-27).
 - Their locators are `strategyPage` and `livePage` in `src/selectors.ts`, like every other. Both read
   `latest-<book>.json`, written by `obt rotation algotest-export`. The page contract is in
   `docs/algotest-execution.md` §7. Use a desktop viewport (1440 x 900): below about 500 px AlgoTest hides "Save
   Strategy".
 
+
+## Two AlgoTest sites: Shoonya on shoonya.algotest.in (owner, 2026-12-28)
+
+From the session of 2026-12-29 the Finvasia (Shoonya) row trades through AlgoTest's site for Shoonya clients,
+`shoonya.algotest.in`; Angel One stays on `algotest.in`. `ALGOTEST_SHOONYA_SITE_FROM=YYYY-MM-DD|off` moves or undoes it;
+set the GitHub repository variable of the same name too, or the backup login keeps the built-in date.
+
+- `src/algotest-site.ts` (pure): the sites, and `algotestSites(settings, session)`: each site with the settings cut
+  down to its own rows. The uploader, the deployer (setup, activation, 15:35 check), the book stop, the live capture
+  and the morning login work site by site; one site's failure never stops the other. A split T1 (BL-209) is laid out
+  over both accounts, then cut to the site's. `--site algotest|shoonya` limits an upload or deploy run by hand.
+- Each site has its own files in `rotation/algotest/`: `ledger-shoonya.jsonl`, `deploy-ledger-shoonya.jsonl`,
+  `STOP-shoonya`. The exports are shared.
+- `src/algotest-session.ts` `openAlgotest` signs in. The Shoonya site has no phone login: its one button opens Shoonya's
+  own login page (`src/shoonya-page.ts`, shared with Quantiply · Shoonya), so **each sign-in is a Shoonya broker
+  login**. The browser session is therefore kept (`<scheduler state>/algotest-shoonya-session.json`, 0600) and used
+  until AlgoTest refuses it; only the morning login signs in afresh (run again in market hours, it uses the kept one first), and nothing else signs in anew on weekdays
+  09:15-15:30. A refused password is held until `.env` changes, in this site's own hold (`login-hold-algotest-shoonya.json` in
+  `rotation/quantiply/`): the Quantiply · Shoonya hold is obeyed but never written, so `quantiply-disable` can still log in.
+- Not covered there: the trade monitor (says so) and the stop button (its report says to square off by hand).
+- First signed in on 2026-12-28, 18:52: the evening upload saved three strategies there (plan shown: 4 deploys).
+  /live is covered by "Enter your telegram account" until one is linked: `openLive` (`src/live-ready.ts`) has any
+  click behind it close it with its own X. Still unseen: the broker sheet ("Shoonya - " or "Finvasia - " accepted),
+  its `GET /brokers` (`Broker.ShoonyaPartner`) and how long a session lasts.
+
+## AlgoTest daily book stop (2026-11-27)
+
+`src/broker-stop.ts` (+ pure `src/broker-stop-plan.ts`) sets each AlgoTest row's `mtmSl` (Settings ›
+Automation, null = off) as that broker's stop on AlgoTest, over API calls
+(`docs/algotest-execution.md` §7, "Broker stop"): before 09:15 only, stop loss only (target and trail
+sent back), read back, one Telegram. Dir ×2 adds the doubled pick's own stop. `--apply` needs
+`ALGOTEST_DEPLOY=on`. The `morning-open` chain's `algotest-stop` step, before the activation; it never ends that chain.
 
 ## Trade monitor (BL-143): margin, deploy and loss checks, read-only
 

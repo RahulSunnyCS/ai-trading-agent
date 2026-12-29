@@ -29,6 +29,7 @@ Angel One's minute prices can run a few minutes behind the clock.
 | **One panel per list** | The list's total so far, then one row per pick: its state, each leg's entry and its exit or current price, and the pick's P&L. |
 | **State** | **Enters 09:47** before the pick's entry time. **Open** while any leg is held, marked at the last minute's price. **Closed** once every leg has exited (a stop-loss or the exit time). A Widesl pick that re-enters after a stop shows its new leg too. |
 | **Through the day** | Each list's running P&L minute by minute, before slippage. |
+| **Matrix** | Under the chart: one row per pick and one column per time step from 09:15 (5, 15 or 30 minutes, your choice). Each cell is that pick's P&L at the end of the time shown, green for a profit and red for a loss, darker the larger it is. A **·** means the pick had not entered yet (never a zero). An *italic* figure is a pick that has ended (a stop or its exit time), held at its last value. The dashed, blue-headed column is the step still in progress, as at the last minute read. A **Total** row sums each list, on its own colour scale. |
 | **Notes** | Anything to know about this refresh, such as a strike near the edge of the prices read. |
 
 ## The switches
@@ -40,6 +41,14 @@ Angel One's minute prices can run a few minutes behind the clock.
   the settings are paused, or uploads are off, nothing trades, so every list shows 0 lots.
 - **Slippage** follows the Rotation page's switch: on, every entry and exit is filled 0.5% against
   the trade, which is the figure the 16:00 message gives.
+
+## The picks × time matrix
+
+Under the board, a second view lays the same picks out as a grid: one row per pick, one column per
+time bucket from the open (5, 15 or 30 minutes, your choice), each cell the pick's running profit
+or loss at the end of that bucket. A cell before the pick enters is empty, never zero, and a pick
+that has ended keeps its last value in a muted face. It is read off the same refresh as the board,
+so it moves every 5 minutes and sends no request of its own. Figures are before slippage.
 
 ## When Angel One says no
 

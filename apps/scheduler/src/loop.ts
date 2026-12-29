@@ -1,13 +1,12 @@
 import { type AlertSink, alertMissedAll, alertResult } from './alerts.js';
-import type { History } from './history.js';
+import { alertDeadlines, missedDeadlines } from './deadlines.js';
+import { type History, INTERRUPTED } from './history.js';
 import type { Job } from './jobs.js';
 import { type RunContext, runJob } from './runner.js';
 import { formatIst, istAt, istDay, previousDue } from './schedule.js';
 
 /** A slot started within this long of its time counts as on time, not a catch-up. */
 const ON_TIME_MS = 5 * 60_000;
-/** The exit code `History.reapDead` records for a run the scheduler's stop cut off. */
-export const INTERRUPTED = -2;
 
 export type Decision =
   | { kind: 'idle' }
@@ -39,7 +38,14 @@ export function decide(job: Job, now: Date, history: History, since: Date): Deci
   }
   const late = now.getTime() - slot.getTime();
   if (late <= ON_TIME_MS) return { kind: 'run', slot, trigger: 'schedule' };
-  if (late <= job.catchUpHours * 3_600_000) return { kind: 'run', slot, trigger: 'catch-up' };
+  if (late <= job.catchUpHours * 3_600_000) {
+    const [from, to] = job.catchUpBetween?.(istDay(now)) ?? [];
+    const outside =
+      from !== undefined &&
+      to !== undefined &&
+      (now < istAt(istDay(now), from) || now > istAt(istDay(now), to));
+    return outside ? { kind: 'idle' } : { kind: 'run', slot, trigger: 'catch-up' };
+  }
   return { kind: 'missed', slot, lateByMs: late };
 }
 
@@ -72,6 +78,8 @@ export interface LoopOptions {
   pidAlive?: (pid: number) => boolean;
   /** Whether a run row's step process group still lives; tests pass a fake. */
   pgidAlive?: (pgid: number) => boolean;
+  /** Called after every tick; `serve` writes the watchdog's heartbeat. */
+  onTick?: () => void;
 }
 
 /**
@@ -86,6 +94,7 @@ export function startLoop({
   tickMs = 30_000,
   pidAlive,
   pgidAlive,
+  onTick,
 }: LoopOptions): () => void {
   const now = ctx.now ?? (() => new Date());
   // Rows the previous scheduler left open (it was stopped, crashed, or the laptop restarted) are
@@ -124,6 +133,20 @@ export function startLoop({
     }
     // BL-173: one message for every slot this pass found missed
     void alertMissedAll(alerts, missed);
+    // BL-234: what should be done by now and is not; after the jobs above have started, so a
+    // catch-up that has just begun is reported as running
+    for (const { job, since } of watched) {
+      try {
+        void alertDeadlines(alerts, job, missedDeadlines(job, now(), ctx.history, since), now());
+      } catch (error) {
+        console.error(`${job.id}: deadline check failed: ${String(error)}`);
+      }
+    }
+    try {
+      onTick?.();
+    } catch (error) {
+      console.error(`heartbeat: ${String(error)}`);
+    }
   };
 
   const handle = (job: Job, since: Date, missed: Array<{ job: Job; slot: Date }>) => {

@@ -1,5 +1,5 @@
-"""The 15:50 capital reading (scheduler `contract-notes-capital`) and the owner's typed inputs,
-both in `contract-notes/manual/<day>.json`.
+"""The capital reading after the close (the scheduler's `contract-notes-capital` step, in `evening`)
+and the owner's typed inputs, both in `contract-notes/manual/<day>.json`.
 
 The owner's Capital is the money an account had that session morning (owner, 2026-10-26: read
 it after the close). So the reading after day D's close is recorded twice: as D's

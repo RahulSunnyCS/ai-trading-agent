@@ -106,8 +106,8 @@ def test_the_lines():
         slippage_pct=0.5,
     )
     assert messages.standing_lines(s) == [
-        "📉 Tuned Adaptive drawdown −₹21,504 from its high on Mon 26 Oct",
-        "   In the last 2 years, 3% of days were as bad or worse (since 10 Jan 2025, all the data"
+        "📉 ₹21,504 below the 26 Oct high",
+        "3% of days in the last 2 years were as bad or worse (since 10 Jan 2025, all the data"
         " there is)",
     ]
     assert messages.standing_lines(s, detail=True)[2:] == [
@@ -115,14 +115,14 @@ def test_the_lines():
         "   paper, 1 lot per strategy, 0.5% slippage; picks before Mon 19 Oct re-derived",
     ]
     full = standing.Standing(**{**s.__dict__, "window_full": True})
-    assert messages.standing_lines(full)[1].endswith("(since 10 Jan 2025)")
+    assert messages.standing_lines(full)[1].endswith("as bad or worse")
     gaps = standing.Standing(**{**s.__dict__, "left_out": 2})
     assert messages.standing_lines(gaps, detail=True)[-1].endswith(
         "re-derived; 2 days without results left out"
     )
     top = standing.Standing(**{**s.__dict__, "drawdown": 0.0, "at_least": 0})
     assert messages.standing_lines(top) == [
-        "📈 Tuned Adaptive at a new high today (since 10 Jan 2025, all the data there is)"
+        "📈 At a new high today (since 10 Jan 2025, all the data there is)"
     ]
     assert messages.standing_lines(None) == []
 
@@ -152,8 +152,8 @@ def test_both_copies_carry_the_line_after_the_month(tmp_path, monkeypatch):
     code, sent = _evening(root, monkeypatch, date(2026, 11, 3))
     assert code == 0
     for text in (sent[None], sent["-456"]):
-        assert "📉 Tuned Adaptive drawdown −₹300 from its high on Mon 2 Nov" in text
-        assert text.index("📅 November") < text.index("📉 Tuned") < text.index("➡️ Thu 5 Nov")
+        assert "📉 ₹300 below the 2 Nov high" in text
+        assert text.index("➡️ Thu 5 Nov") < text.index("📅 Paper") < text.index("📉 ₹300")
 
 
 def test_a_failure_leaves_the_line_out_never_the_message(tmp_path, monkeypatch):
@@ -166,7 +166,7 @@ def test_a_failure_leaves_the_line_out_never_the_message(tmp_path, monkeypatch):
 
     monkeypatch.setattr(standing, "t1", broken)
     code, sent = _evening(root, monkeypatch, date(2026, 11, 2))
-    assert code == 0 and "🧪 Tuned Adaptive" in sent[None] and "drawdown" not in sent[None]
+    assert code == 0 and "Tuned Adaptive" in sent[None] and "below the" not in sent[None]
 
 
 def test_the_ladder_names_the_depth_each_share_of_days_reached():

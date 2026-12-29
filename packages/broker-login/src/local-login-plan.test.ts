@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { classifyError } from './algotest.js';
 import { DEFAULT_AUTOMATION } from './automation-settings.js';
 import {
   type LoginResult,
+  REFUSED,
   allLoggedIn,
   changedSecrets,
   combineParts,
@@ -11,8 +13,10 @@ import {
   kiteDue,
   kiteResult,
   loginEnv,
+  nextParts,
   parsePart,
   partEnv,
+  runLimitMinutes,
   secretsReminder,
 } from './local-login-plan.js';
 
@@ -49,6 +53,21 @@ describe('the Mac login (BL-172)', () => {
       ),
       null,
     );
+  });
+
+  it('a refused or held Shoonya login never goes to GitHub', () => {
+    for (const said of [
+      'Shoonya refused the login: Too many attempts',
+      'Invalid Input : Wrong Password',
+      'Invalid user',
+      'Quantiply · Shoonya: login held since 2026-12-29 after a refused login',
+    ])
+      assert.equal(REFUSED.test(`shoonya.algotest.in: ${said}`), true, said);
+    assert.equal(
+      REFUSED.test('submitted but never returned to https://shoonya.algotest.in'),
+      false,
+    );
+    assert.equal(classifyError('Invalid Input : Wrong Password'), 'CREDENTIALS_REJECTED');
   });
 
   it('all logged in: nothing for GitHub', () => {
@@ -230,6 +249,23 @@ describe('the login in two parts (BL-234 Phase 4)', () => {
     });
     assert.equal(fixed.ok, true);
     assert.equal(fixed.fallback, undefined);
+  });
+
+  it("a whole login by hand replaces the morning's failed parts; a part replaces only itself", () => {
+    const failed = { ok: false, fallback: null };
+    const morning = { quantiply: failed, algotest: { ok: true } };
+    assert.equal(combineParts(nextParts(morning, 'all', { ok: true })).ok, true);
+    assert.deepEqual(nextParts(morning, 'quantiply', { ok: true }), {
+      quantiply: { ok: true },
+      algotest: { ok: true },
+    });
+    assert.deepEqual(nextParts(undefined, 'algotest', failed), { algotest: failed });
+  });
+
+  it("ends a hung login before the scheduler's step timeout would (morning-open.test.ts pins the same)", () => {
+    assert.equal(runLimitMinutes('quantiply'), 12);
+    assert.equal(runLimitMinutes('algotest'), 25);
+    assert.equal(runLimitMinutes('all'), 40);
   });
 
   it('is nothing to log in only when every part says so', () => {

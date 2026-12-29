@@ -69,6 +69,19 @@ describe('one morning switch-on message (BL-172)', () => {
     assert.equal(loginLine(null), null);
     assert.equal(loginLine({ ok: true, nothing: true }), null);
     expect_(loginLine({ ok: true, github: 'u' }), "✅ Logged in by GitHub's backup");
+    // one part was GitHub's, the other failed: the failure is the line
+    expect_(
+      loginLine({
+        ok: false,
+        github: 'u',
+        result: {
+          algotest: [{ name: 'Finvasia', status: 'FAIL' }],
+          quantiply: null,
+          quantiplyShoonya: null,
+        },
+      }),
+      '⚠️ Login failed: AlgoTest · Finvasia',
+    );
   });
 
   it("Kite's Friday and Monday login joins the line (owner, 2026-10-28)", () => {

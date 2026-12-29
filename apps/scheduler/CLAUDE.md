@@ -7,9 +7,9 @@ Guidance for coding agents working in `apps/scheduler` (`@ata/scheduler`).
 One home for every recurring job (BL-012, done 2026-10-28): broker logins, the Friday momentum
 runs, the evening options collection, contract notes, the AlgoTest/Quantiply jobs, backups and
 the alert-only maintenance checks. It replaced the one-plist-per-job launchd setup. Every run is
-recorded, and missed or failed runs raise a Telegram alert at once. launchd only keeps this
+recorded, and missed or failed runs raise a Telegram alert at once. launchd keeps this
 process alive (`deploy/launchd/jobs/com.ai-trading-agent.scheduler.plist`, installed and running
-as `com.ai-trading-agent.scheduler`); jobs run from the main
+as `com.ai-trading-agent.scheduler`; a stalled loop is the watchdog's, below); jobs run from the main
 checkout's working tree, so its checked-out branch is the code that runs (the morning
 summary flags anything but `main`).
 
@@ -47,9 +47,9 @@ summary flags anything but `main`).
   login sent or an algo enabled must not repeat: say so in the alert, and the owner picks `--from <step>` to run
   it or `--from <the next>` to skip it. The alert (`alertChain`) is ONE message naming each failed or skipped
   step with its own `fixHint`, and what passed; a step that `alertsItself` and really ran is left out. A chain
-  takes a step's `group` when it gets to that step and lets it go after the last step that needs it (Phase 3: the
+  takes a step's `group` when it gets to that step and lets it go when a step that does not use it runs, and takes it again when a later step needs it (Phase 3: the
   `evening` chain starts at 15:45 without waiting for the close-out's `quantiply` group, takes it at its first
-  AlgoTest step, and lets `catalog` go after `t1-update` for the whole upload stretch; the groups a chain holds now
+  AlgoTest step, and lets `catalog` go while the upload steps run, taking it again for `t1-catch-up`; the groups a chain holds now
   are rows in `run_groups`, so another job waits only while one is really held; two jobs that each take one group
   and then want the other's would deadlock, and none does; `groupsOf(job, only)` is every group a run can hold). `jobs run <chain> --only a,b` / `{"only": [...]}` runs just those steps (the dashboard's Apply now:
   the others count as done, no rows, no resume). `step.ts` holds `runStep` (one spawned command,
@@ -70,6 +70,11 @@ summary flags anything but `main`).
   still running keeps its row open. Every tick reaps the same way, so an orphan that ends later is
   closed then (and the trade monitor restarts). An orphan's exit code cannot be read, so even a
   normal exit is recorded as interrupted (-2).
+- `src/heartbeat.ts` / `src/watchdog.ts` — the loop writes `heartbeat.json` (state folder) after
+  every tick; a second LaunchAgent (`scheduler-watchdog`, every 2 minutes, its own short-lived
+  process using `Bun.sleepSync`, so no timer of the scheduler's) restarts a loop that stopped
+  ticking, as on 2026-11-30 when the process stayed alive and started nothing. Rules and messages:
+  `deploy/launchd/README.md`.
 - `src/alerts.ts` — immediate Telegram on failure (skipped for `alertsItself` jobs unless
   they timed out or could not start), on a missed slot, and on recovery. Successes stay
   quiet.
@@ -190,22 +195,23 @@ day against the last 1 Apr / 1 Oct, and this year's rows; `MOMENTUM_DATA_DIR` ho
 - `morning-open` (BL-234 Phase 4, trading days 08:00) is the morning as one chain, replacing the four clock-chained jobs
   the former `angel-login-check` (08:00), `broker-login` (08:02), `quantiply-deploy` (08:10) and `algotest-activate` (08:11) jobs;
   `options-rotation-pick` (08:45) and `morning-summary` (09:00) stay fixed-time jobs (owner, 2026-11-18). Owner's
-  order: **Quantiply is switched on first (about 08:06), before AlgoTest's 08:16 window**, and its one Telegram message
+  order: **Quantiply · Angel One is switched on first (about 08:06), before AlgoTest's 08:16 window**, Shoonya's account
+  after its own login (about 08:20, as before the chain), and the one Telegram message
   goes once at the end (about 08:20; 2026-11-19). Steps (`jobs.ts` is the one place that lists times, timeouts and
   fixes): `angel-check` (`obt angel test --scheduled`: never stops the rest, no retry (the old 5-minute retry only
   helped a blip and would hold Quantiply back), not after 09:10) → `quantiply-login` (`local-login.ts --part
   quantiply`: Quantiply · Angel One and Kite; not after 15:00, the old `broker-login` window) → `quantiply-deploy`
-  (Quantiply · Angel One's account, REAL MONEY; `requires` that login; held as `quantiply-deploy`; not after 09:05, the
-  09:19 `morning-topup` chain is the net) → `quantiply-deploy-shoonya` (the same for Shoonya's account; no `requires`,
-  so one failed Angel One login does not leave it off; the same `holdId`) →
+  (Quantiply · Angel One's account, REAL MONEY; no `requires`: it logs in by itself, and the login step exits 1 even when
+  GitHub then logs the account in; held as `quantiply-deploy`; not after 09:05, the 09:19 `morning-topup` chain is the net) →
   `algotest-login` (`--part algotest`: the AlgoTest brokers, then Quantiply · Shoonya; `notBefore` 08:16, not after
-  15:00) → `algotest-catch-up` (a list switched in after 16:40 is exported, uploaded and set up first; never fails;
+  15:00) → `quantiply-deploy-shoonya` (the same switch-on for Shoonya's account, the same `holdId`) → `algotest-stop`
+  (`broker-stop.ts --soft-fail`: each AlgoTest row's MTM SL, before 09:15 only; held as `algotest-activate`) → `algotest-catch-up` (a list switched in after 16:40 is exported, uploaded and set up first; never fails;
   held as `algotest-activate`; not after 12:40) → `algotest-activate` (REAL MONEY; no `requires`: the old 08:11 job did
   not depend on the login, `--part algotest` exits 1 when only one broker, or only Quantiply · Shoonya, failed, and
   `strategy-deploy --morning` reports each broker not logged in; not after 12:40) →
   `morning-message` (`morning-report.ts --chain`: the login line and each Quantiply account's report, or "switch-on
-  not run"). Failure policy: a failed check stops nothing; a failed Quantiply · Angel One login skips only that
-  account's switch-on; a failed AlgoTest login skips nothing. Every login and activation step has NO retries (a refused PIN sent
+  not run"). Failure policy: nothing skips anything; every step runs whatever the one before did. The login steps' timeouts are longer
+  than `local-login.ts`'s own limits (`runLimitMinutes`; a test pins it), so a hung login is handed to GitHub, not killed here. Every login and activation step has NO retries (a refused PIN sent
   again locks an account; a second activation double-activates) and a step cut off mid-run is `unknown`, so a resume
   refuses (exit 4) and the owner decides with `--from`. A step past its `notAfter` is `late` and, with `alertLate`, the
   run counts it as a problem and the one alert names it (it is never waited for); the chain's `catchUpHours` is the
@@ -236,17 +242,20 @@ day against the last 1 Apr / 1 Oct, and this year's rows; `MOMENTUM_DATA_DIR` ho
   started again while the session lasts; every other job treats an interrupted slot as served. Each part waits for its `.env` switch.
 - `mcx-forward-spread` (BL-219, weekdays 18:00, `obt mcx-forward spread`) and `mcx-forward-score`
   (Tue-Sat 01:30, `obt mcx-forward score`, group `catalog`, exit 2 not retried) run the gold Dir
-  forward paper test: the 18:00 job reads live quotes (read-only) and does nothing outside a gold
+  forward paper test: the 18:00 job reads live quotes (read-only; Fyers, else one guarded Angel One login when Fyers has no usable token) and does nothing outside a gold
   expiry window (the last five sessions before an option expiry from 2026-11-27); the 01:30 job
   scores the evening just held (`default_session`: at 01:30 that is yesterday's) after the 23:31
   collector, journaling it and sending one private Telegram line. Neither places an order.
+  BL-242 adds the silver rule (SILVERM Dir, the week before expiry, from the 28 Dec 2026 expiry):
+  the same 01:30 job scores every rule, and `mcx-forward-spread-silver` (weekdays 17:05,
+  `obt mcx-forward spread --rule silverm-dir-before`) reads its own entry-minute quotes.
 - `momentum-journal-score` (BL-024, Fri 20:30, `mbt journal score`) sits between the 19:30
   stock-ingest run (which records the week's journal rows and prices it scores against) and the
   21:00 journal check, in the `catalog` group so it waits for a late 19:30 run. It re-runs every
   scored favourite on today's code (one engine pass each, cached rankings), writes only
   `forward_scores.json` in the momentum state dir and sends nothing: the headline's score line is
   added to its 19:30 message, so the scheduler's own failure alert is the only Telegram it causes.
-- `momentum-history` (BL-001 Phase 4, Fri 22:00) runs `mbt verify history --send`: read-only on the catalog,
+- `momentum-history` (BL-001 Phase 4, Fri 22:00) runs `mbt verify history` (no message, `quiet`): read-only on the catalog,
   but in the `catalog` group because DuckDB will not open a read-only connection while another process
   writes. It `alertsItself`: a restated history is its own Telegram and exits 0 once Telegram took it (like
   `momentum-live-rules` on a breach), so the scheduler does not alert twice; an undelivered one exits 1 (the
@@ -274,3 +283,8 @@ bun run typecheck
 
 State: `SCHEDULER_STATE_DIR` (default `~/Library/Application Support/ai-trading-agent`,
 holds `scheduler.db` and `automation-settings.json`). Logs: `SCHEDULER_LOG_DIR` (default `~/Library/Logs/ai-trading-agent`).
+- **One Momentum message a week** (owner, 2026-12-25): `momentum-orders` (09:35 on `ORDER_DAY`: Friday,
+  or the last trading day before a holiday Friday) sends it, success or failure, by 10:00.
+  `momentum-next-orders` (Fri 22:15) speaks only on a problem. Every other Momentum job is `quiet`:
+  `alerts.ts` sends nothing for its failures or missed runs, which show on the Jobs page, in the
+  09:00 summary and in the Saturday digest.

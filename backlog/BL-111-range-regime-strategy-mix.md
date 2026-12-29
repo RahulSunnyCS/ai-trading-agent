@@ -4,6 +4,7 @@
 |---|---|
 | **Priority** | P2 — owner's idea; builds on BL-110; a close cousin of BL-053 (killed) |
 | **Status** | Planned; H3 (Amendment 1) run 2026-10-18: exploratory, positive but fragile; P3 read descriptively by range regime 2026-11-07 (see Log), so H2's confirmation is no longer blind |
+| **Status** | Planned (Phase 0); Amendment A1 (T1 rank ladder) killed 2026-10-17 |
 | **Type** | research |
 | **Area** | options |
 | **Created** | 2026-10-15 |
@@ -220,6 +221,97 @@ from it).
 - Record the signal and both arms' picks in a shadow log from the commit date; read out after 60
   journal days, as BL-058 does.
 
+### Amendment A1 (2026-10-17) — the rank ladder on the T1 universe (registered before any run)
+
+`override: owner, 2026-10-17 chat — "yes, register and run it under BL-111": a universe (T1, both
+indices) that Phase 0's will-not-run list excludes.` Phase 0's H1 and H2 (NIFTY only, P3) are
+unchanged and still pending; this arm neither replaces nor decides them.
+
+- **Question.** On T1, the universe now tracked forward (BL-113; built in BL-253), do 6 lots as
+  2-2-1-1 over Adaptive's top four earn more after charges than today's 3 picks × 2 lots?
+- **Universe.** T1 = Core-298 + the 223 time-generic day-type variants (BL-253), NIFTY and SENSEX.
+  Core from the stored rotation results; the 223 from BL-253's simulations
+  (`research/bl107/results/sim_early/t1t2`, `results/sim`).
+- **Ranking.** List C (Adaptive), registered weights and lookbacks, history from 2024-10-09, the
+  63-day warm-up; the composite computed once per day; `score.select` with `N_CORE` and
+  `MIN_WIDE_N` set per arm. The ladder's ranks are the selected picks ordered by composite (highest
+  first) after the Widesl swap. **The Buy add-on is excluded from every arm**, as in Phase 0.
+- **Arms, 6 lots every trading day.**
+
+  | Arm | Selection | Lots by rank |
+  |---|---|---|
+  | E (comparator) | 3 picks, ≥ 2 Widesl (today's list C) | 2, 2, 2 |
+  | L2 | 4 picks, ≥ 2 Widesl | 2, 2, 1, 1 |
+  | L1 | 4 picks, ≥ 1 Widesl | 2, 2, 1, 1 |
+
+- **P&L.** Every pick re-simulated on its day with the legwise engine (current lot sizing at
+  `SIZING_DATE`); k lots = k × the one-lot gross, minus charges at k lots under the BL-096 model
+  (brokerage ₹20 per order + GST is flat per order, every other charge scales with lots). The re-
+  simulated one-lot gross is checked against the stored results (difference > ₹1 counted).
+- **Periods.** First year 2025-01-10 → 2025-10-08, reported only. Test year 2025-10-09 →
+  2026-10-09, which decides. **Not blind:** the chat estimate of this ladder on 2026-10-16
+  (2-2-1-1 ≈ ₹667 vs ₹640 per lot-day, gross) used each rank's P&L in both years, and T1 itself was
+  compared with Core-298 on the test year. The real confirmation is forward (the T1 track journal).
+- **Pass rule (Phase 0's, on the test year, net).** L2 passes against E only if (a) its net total is
+  ≥ 1.10 × E's, (b) the maximum drawdown of its daily net is no worse, and (c) the 90 % circular
+  block-bootstrap interval (5-day blocks, 2,000 resamples, seed 20261015) of the daily net
+  difference is above zero. L1 is judged against E in the same way, and is preferred to L2 only if
+  it passes and its interval against L2 is also above zero. Otherwise killed: keep 3 × 2.
+- **Descriptive, never decides.** The owner's book (3 lots on ordinary days: E's top 3 × 1 vs its top
+  2 × (2, 1); 6 lots on a day either index has its weekly expiry, arms as above); gross figures; the
+  same arms over Core-298; the first year.
+- **Script.** `packages/option-backtesting/research/bl107/lot_ladder.py` (BL-253's replay harness and
+  simulations live in that folder).
+
+- **Result (2026-10-17): killed — keep 3 picks × 2 lots.** 423 replay days (184 first year, 239 test
+  year); 3,184 picks re-simulated, none differing from the stored one-lot result by more than ₹1.
+
+  | T1, 6 lots every day, test year | Net total | Net / lot-day | Gross / lot-day | Max DD (net) | Net vs E / day, 90 % |
+  |---|---|---|---|---|---|
+  | E: 3 picks (≥ 2 Widesl) × 2 | ₹8,26,402 | 576 | 671 | −₹50,267 | |
+  | L2: 4 picks (≥ 2 Widesl), 2-2-1-1 | ₹7,77,717 | 542 | 667 | −₹66,002 | −204 [−682, +265] |
+  | L1: 4 picks (≥ 1 Widesl), 2-2-1-1 | ₹6,84,344 | 477 | 610 | −₹64,166 | −594 [−1,205, −11] |
+
+  L2 fails all three parts (−5.9 % total, deeper drawdown, interval straddles zero); L1 fails all three
+  and is worse than L2 (−391 / day [−630, −157]). Before charges the ladder ties E (667 vs 671): the two
+  1-lot picks pay a full brokerage each, so charges rise from ₹95 to ₹125 per lot-day. First year
+  (descriptive): E 443, L2 436, L1 428 net per lot-day. The owner's book (3 lots ordinary, 6 expiry),
+  net, test year: E ₹6,68,001, L2 ₹6,56,267, L1 ₹5,97,766. Over Core-298 (descriptive) the ladder
+  helped a little in the test year (net per lot-day E 351, L2 366, L1 395; intervals straddle zero) and
+  hurt in the first year (250, 210, 209), with deeper drawdowns: on T1, where the top three are already
+  strong, a fourth pick dilutes them.
+
+- **Addendum (2026-10-17, after A1's result; descriptive only, decides nothing).** Owner asked about
+  2-2-1-1 with at least 4 Widesl. Two arms added to the same script and run once: L3 = 4 picks (≥ 3
+  Widesl) and L4 = 4 picks (all 4 Widesl), both 2-2-1-1. The test year is already read, so neither can
+  pass; a strong showing would only justify a new item with a forward check.
+  **Result:** both worse than today's split, and worse than L2. T1, 6 lots, net per lot-day (first
+  year / test year): E 443 / 576, L2 436 / 542, L3 (≥ 3 Widesl) 388 / 496 (−484 / day vs E, 90 %
+  [−726, −238]), L4 (all 4 Widesl) 355 / 444 (−795 / day [−1,270, −312]); test max DD −₹56,428 and
+  −₹68,696 vs −₹50,267. Gross tells the same story (L3 608, L4 542 vs E 671), so it is not charges: the
+  extra Widesl forced in are weaker than the Dir picks they replace. Same on Core-298 (L3 311, L4 233 vs
+  E 351). A1's rows reproduced exactly on the rerun.
+- **Addendum 2 (2026-10-17, descriptive only, decides nothing).** The owner meant a cap on Dir **lots**
+  inside 2-2-1-1: D2 = at most 2 Dir lots (Dir only in the two 1-lot slots, 1 + 1); D3 = at most 3 Dir
+  lots (one Dir may take a 2-lot slot and one a 1-lot slot, 2 + 1). Slots filled in rank order (no Buy)
+  with the best pick allowed; both caps leave at least 2 Widesl. Same script, run once.
+  **Result:** both below today's split, and below plain 2-2-1-1 (L2). T1, 6 lots, net per lot-day (first
+  year / test year): E 443 / 576, L2 436 / 542, D2 401 / 504 (−433 / day vs E, 90 % [−640, −210]), D3
+  410 / 507 (−416 / day [−691, −147]); test max DD −₹52,372 and −₹56,672 vs −₹50,267. Gross: E 671,
+  D2 623, D3 629. Over Core-298 D3 ties E (353 vs 351 net) and D2 trails (321). Capping Dir pushes a
+  lower-ranked Widesl into a 2-lot slot, and on T1 that costs more than it saves.
+- **Addendum 3 (2026-10-17, descriptive only, decides nothing).** No limit on the mix: pure rank order,
+  no Widesl minimum (`MIN_WIDE_N = 0`). E0 = top 3 × 2 lots; L0 = top 4 × (2, 2, 1, 1). Same script,
+  run once.
+  **Result:** on T1 both are worse than today's rule: net per lot-day (first year / test year) E 443 /
+  576, E0 392 / 498 (−471 / day [−1,132, +203]), L0 436 / 487 (−537 / day [−1,232, +154]); max DD
+  −₹69,557 and −₹65,620 vs −₹50,267. On Core-298 the opposite: E0 beats E in both years (291 vs 250
+  first year, 450 vs 351 test year; +594 / day [−128, +1,347], gross +702 [−24, +1,451]) with a deeper
+  drawdown (−₹76,252 vs −₹69,758); L0 371. Not significant, read after the test year, and the Widesl
+  minimum is part of the registered live list, so nothing changes; a note for any future Core-298 list
+  revision. On T1 the minimum protects the strong added Widesl sets from Dir variants that rank high on
+  short streaks.
+
 ## Risks
 
 - **BL-053 is a close precedent that failed** on a similar switch; VIX already carries part of the
@@ -359,3 +451,6 @@ should say if the 3-lot ordinary-day basket is not "top 3 non-Buy × 1 lot".
   show no steady pattern. Reading: a lead that changes sign across eras, not a rule to add. **This look read P3
   (2022-04-05 → 2024-10-08) by family and range regime, so H2's confirmation on P3 is no longer blind**; if H2 is
   run, say so beside its result, or judge it forward only (Phase 3).
+- 2026-10-17 — Amendment A1 registered at the owner's request (chat: "yes, register and run it under
+  BL-111"): the 2-2-1-1 rank ladder on the T1 universe, net, test year decides; run after this commit.
+- 2026-10-17 — A1 run once: killed (L2 −5.9 % net, deeper drawdown; L1 worse). Keep 3 × 2.

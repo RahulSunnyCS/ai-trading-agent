@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { type Underlying, isTradingDay, lotSize } from '@trading/market-reference';
 import { sendText } from '@trading/notify';
 import { type Browser, type Page, chromium } from 'playwright';
+import { onShoonyaSite } from './algotest-site.js';
 import { BASE_URL, algotestLogin } from './algotest.js';
 import {
   type Automation,
@@ -327,11 +328,21 @@ class Monitor {
   ): Array<{ broker: Broker; book: Book; multiplier: number }> {
     const out: Array<{ broker: Broker; book: Book; multiplier: number }> = [];
     for (const broker of ['finvasia', 'angelone'] as Broker[]) {
+      // Shoonya's own AlgoTest site (2026-12-28) is not read: `unwatched` says so once
+      if (platform === 'algotest' && broker === 'finvasia' && onShoonyaSite({ day: this.day }))
+        continue;
       const row = effectiveRow(this.automation, platform, broker);
       if (row.upload && row.list !== 'none')
         out.push({ broker, book: row.list, multiplier: row.multiplier });
     }
     return out;
+  }
+
+  /** What the monitor does not see on Shoonya's own AlgoTest site, or null when nothing trades there. */
+  unwatched(): string | null {
+    const row = effectiveRow(this.automation, 'algotest', 'finvasia');
+    if (!row.upload || row.list === 'none' || !onShoonyaSite({ day: this.day })) return null;
+    return '⚠️ Trade monitor: Shoonya now trades on shoonya.algotest.in, which this monitor does not read. Its margin, deploys and losses are NOT checked: watch shoonya.algotest.in/live';
   }
 
   // --- reading the exports ------------------------------------------------------------------
@@ -634,11 +645,7 @@ class Monitor {
     await livePage.header(page).waitFor({ timeout: 30_000 });
     // the broker count renders after the header; missing in time = unread, said as such. Only on
     // a reload (the deploy check): the minute's loss reading does not read it
-    if (reload)
-      await livePage
-        .brokerCount(page)
-        .waitFor({ timeout: 20_000 })
-        .catch(() => undefined);
+    if (reload) await livePage.brokerCountLoaded(page, 20_000).catch(() => undefined);
     return page;
   }
 
@@ -1214,6 +1221,9 @@ async function main(): Promise<number> {
   console.log(
     `trade monitor ${day}: ${[...parts].join(', ')}${values.print ? ' (--print: nothing sent; logins still count)' : ''}`,
   );
+
+  const unwatched = m.unwatched();
+  if (unwatched) await m.send(unwatched, 'monitor.deploy');
 
   const run = async (part: Part, fn: () => Promise<void>) => {
     try {

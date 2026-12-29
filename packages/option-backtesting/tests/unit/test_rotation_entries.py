@@ -210,6 +210,34 @@ def test_without_a_saved_list_with_its_dte_the_exports_rank_again(tmp_path, monk
     assert asked == ["t1"]
 
 
+def test_the_evening_export_waits_for_the_saved_list(tmp_path, monkeypatch):
+    """2026-12-16: `--next` ranked before the day's results were in and that list was activated."""
+    from option_backtesting.rotation import algtst_export, tomorrow
+
+    monkeypatch.setattr(
+        tomorrow, "next_session_picks", lambda *a, **k: pytest.fail("must not rank")
+    )
+    assert algtst_export.preview_picks(DAY, "core", tmp_path, saved_only=True) is None
+
+
+def test_an_export_is_compared_with_the_saved_list(tmp_path):
+    from option_backtesting.rotation import algtst_export
+
+    def manifest(*core, addon=()):
+        return {
+            "strategies": [{"variant": v, "addon": False} for v in core]
+            + [{"variant": v, "addon": True} for v in addon]
+        }
+
+    matches = algtst_export.matches_saved
+    assert matches(manifest("X"), DAY, "core", tmp_path)  # nothing saved: nothing to differ from
+    _evening(tmp_path, DAY, EVENING, buy=["N_buy_0917"])
+    assert matches(manifest(*EVENING), DAY, "core", tmp_path)  # add-on left out by Settings
+    assert matches(manifest(*EVENING, addon=["N_buy_0917"]), DAY, "core", tmp_path)
+    assert not matches(manifest(*EVENING[1:]), DAY, "core", tmp_path)
+    assert not matches(manifest(*EVENING, "N_other_0917"), DAY, "core", tmp_path)
+
+
 # --- Codex review of PR #443 --------------------------------------------------------------------
 
 

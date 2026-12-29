@@ -129,11 +129,17 @@ def recorded_picks(day: date, book: str, root: Path | None = None) -> DayPicks |
     )
 
 
-def preview_picks(day: date, book: str, root: Path | None = None) -> DayPicks | None:
+def preview_picks(
+    day: date, book: str, root: Path | None = None, *, saved_only: bool = False
+) -> DayPicks | None:
     """The evening's picks for session `day`: the list the 16:00 message saved for it, which is
     what that session records and trades (owner, 2026-11-09), else the same ranking run again
     (`tomorrow.next_session_picks`) when the message has not saved one (or saved it without its
-    days to expiry, before 2026-11-09)."""
+    days to expiry, before 2026-11-09).
+
+    `saved_only` (the evening exports, `--next`): no saved list means no picks. A ranking made
+    before the day's results are in gives other strategies than the message then sends
+    (2026-12-16: the 16:40 upload ran on 14 Dec results and its list was activated)."""
     from .entries import evening_list
     from .tomorrow import next_session_picks
 
@@ -147,10 +153,27 @@ def preview_picks(day: date, book: str, root: Path | None = None) -> DayPicks | 
             [str(n) for n in saved.get("buy") or []],
             dte=dict(saved["dte"]),
         )
+    if saved_only:
+        return None
     picks = next_session_picks(_previous_session(day), root, track=BOOKS[book][0])
     if picks is None or picks.day != day:
         return None
     return DayPicks(day, book, "preview", list(picks.core), list(picks.buy), dte=picks.dte)
+
+
+def matches_saved(manifest: dict, day: date, book: str, root: Path | None = None) -> bool:
+    """Whether an export holds the list the evening message saved for `day`: the same core picks,
+    and no add-on the message did not name (one left out by Settings › Automation is fine). True
+    when no list was saved: there is nothing to differ from."""
+    from .entries import evening_list
+
+    saved = evening_list(day, root, BOOKS[book][0])
+    if saved is None:
+        return True
+    strategies = manifest.get("strategies") or []
+    core = {s.get("variant") for s in strategies if not s.get("addon")}
+    addons = {s.get("variant") for s in strategies if s.get("addon")}
+    return core == set(saved["core"]) and addons <= set(saved.get("buy") or [])
 
 
 def build(picks: DayPicks) -> list[tuple[str, Export]]:

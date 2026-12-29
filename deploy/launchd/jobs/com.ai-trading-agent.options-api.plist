@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The options API (`obt-api`, 127.0.0.1:8000), always on. The hosted dashboard reaches it
+  through the tunnel (com.ai-trading-agent.tunnel): the Options Lab, Rotation, Trade book and
+  Commodity Lab pages answer HTTP 502 while it is down.
+
+  `obt-api` reads the repo .env itself; launchd only provides PATH (uv lives in ~/.local/bin).
+  It starts without the data volume and reads it per request, so a late mount needs no restart.
+  `bun run start` / `start:backend` restart this agent (launchctl kickstart) instead of starting
+  a second copy, and `stop:research` leaves it running (scripts/dev-stack.mjs).
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.ai-trading-agent.options-api</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/rahul/.local/bin/uv</string>
+        <string>run</string>
+        <string>obt-api</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/rahul/Projects/ai-trading-agent/packages/option-backtesting</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/rahul/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/rahul/Library/Logs/ai-trading-agent/options-api.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/rahul/Library/Logs/ai-trading-agent/options-api.log</string>
+</dict>
+</plist>
