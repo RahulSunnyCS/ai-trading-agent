@@ -25,12 +25,25 @@ export const STATE_LABEL: Record<LivePickState, string> = {
   open: 'Open',
   closed: 'Closed',
   no_data: 'No data',
+  unconfirmed: 'Strikes not confirmed',
 };
 
 /** The book's total in the chosen view, with or without slippage. */
 export function bookNet(book: LiveBook, view: LotsView, slippage: boolean): number {
   const t = view === 'yours' ? book.yours : book.per_lot;
   return slippage ? t.net_slipped : t.net;
+}
+
+/** Whether a pick has a figure to show: not before its entry, nor while its strikes are unconfirmed. */
+export function hasFigure(pick: LivePick): boolean {
+  return pick.state !== 'waiting' && pick.state !== 'unconfirmed';
+}
+
+/** Said beside a book's total when it leaves picks out; null when it covers every pick. */
+export function leftOutLine(book: LiveBook): string | null {
+  const n = book.picks.filter((p) => p.state === 'unconfirmed').length;
+  if (n === 0) return null;
+  return `${n} pick${n === 1 ? '' : 's'} left out: strikes not confirmed`;
 }
 
 /** A pick's figure in the chosen view: per lot, or times the lots it trades. */

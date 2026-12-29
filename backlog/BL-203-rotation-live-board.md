@@ -58,11 +58,11 @@ button.
 
 - **Angel One's rate limit is erratic.** SmartAPI refuses getCandleData with HTTP 403 "exceeding
   access rate" well below its published limits (forum reports; seen here on 2026-11-03 after about
-  140 calls in 90 s, then on the first call a few minutes later). Mitigations: a pick's strike band
-  (about 25 strikes × 2) is read once, at the first refresh after its entry; later refreshes read
-  only its own contracts (about 15 calls). A throttled index or held contract drops the refresh and
-  keeps the last snapshot; a partly read band leaves the pick unfixed so the next refresh reads it
-  again.
+  140 calls in 90 s, then on the first call a few minutes later). Mitigations (rewritten
+  2026-12-29, see the Log): only a closest-premium pick reads a strike band, once; every other pick
+  reads just the contracts it holds. A refused band strike is asked for again on its own and the pick
+  shows no figure until it is in; a throttled index or held contract drops the refresh and keeps the
+  last snapshot; a refusal slows the day's later requests.
 - **Angel One's intraday candles may run a few minutes behind.** On 2026-11-03 two refreshes at
   15:15 and 15:18 both ended at the 15:14 bar. The card says "Prices to HH:MM".
 - **Strike choice at the band's edge** could differ from the evening run's full chain: noted on
@@ -73,3 +73,10 @@ button.
 - 2026-11-03 — created and started; owner's answers recorded. Phase 1 built: first live refresh at
   15:15 matched the earlier Fyers run (Classic +₹1,072, Tuned +₹3,182 a lot each before slippage);
   the second read 6 contracts in 24 calls.
+- 2026-12-29 — rate-limit loop fixed. From 17 to 28 Dec, 5 to 37 refreshes a day failed: one refused band
+  strike marked every new pick unsure, so each later refresh read the whole band again (about 90
+  requests an index), was refused again, and could show a figure for the wrong strike (up to about
+  ₹1,540 off the evening result). A Buy pick with one leg still watching its breakout re-read the band
+  all day too (23 and 25 Nov). Now the bars read stay in memory, only missing strikes are asked for
+  again, strike-type picks read no band, an unconfirmed pick shows no figure, and a refusal slows
+  the pace to at most 1.2 s. Not yet seen against the live Angel One API.

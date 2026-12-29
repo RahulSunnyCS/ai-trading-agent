@@ -27,9 +27,9 @@ Angel One's minute prices can run a few minutes behind the clock.
 |---|---|
 | **Index line** | NIFTY, SENSEX and India VIX at the last minute read, with the change from the open. |
 | **One panel per list** | The list's total so far, then one row per pick: its state, each leg's entry and its exit or current price, and the pick's P&L. |
-| **State** | **Enters 09:47** before the pick's entry time. **Open** while any leg is held, marked at the last minute's price. **Closed** once every leg has exited (a stop-loss or the exit time). A Widesl pick that re-enters after a stop shows its new leg too. |
+| **State** | **Enters 09:47** before the pick's entry time. **Open** while any leg is held, marked at the last minute's price. **Closed** once every leg has exited (a stop-loss or the exit time). A Widesl pick that re-enters after a stop shows its new leg too. **Strikes not confirmed** when Angel One has not yet sent every price needed to know which strikes the pick holds: it shows no figure, and the list's total leaves it out and says so. |
 | **Through the day** | Each list's running P&L minute by minute, before slippage. |
-| **Matrix** | Under the chart: one row per pick and one column per time step from 09:15 (5, 15 or 30 minutes, your choice). Each cell is that pick's P&L at the end of the time shown, green for a profit and red for a loss, darker the larger it is. A **·** means the pick had not entered yet (never a zero). An *italic* figure is a pick that has ended (a stop or its exit time), held at its last value. The dashed, blue-headed column is the step still in progress, as at the last minute read. A **Total** row sums each list, on its own colour scale. |
+| **Matrix** | Under the chart: one row per pick and one column per time step from 09:15 (5, 15 or 30 minutes, your choice). Each cell is that pick's P&L at the end of the time shown, green for a profit and red for a loss, darker the larger it is. A **·** means the pick had not entered yet (never a zero), or its strikes are not confirmed. An *italic* figure is a pick that has ended (a stop or its exit time), held at its last value. The dashed, blue-headed column is the step still in progress, as at the last minute read. A **Total** row sums each list, on its own colour scale. |
 | **Notes** | Anything to know about this refresh, such as a strike near the edge of the prices read. |
 
 ## The switches
@@ -53,8 +53,11 @@ so it moves every 5 minutes and sends no request of its own. Figures are before 
 ## When Angel One says no
 
 Angel One limits how often its prices can be read and sometimes refuses well within its published
-limits. When it refuses during a refresh, the board keeps the last good figures, says "Last refresh
-failed", and tries again at the next 5-minute slot. It logs in once a day. After four refused or
+limits. When it refuses the index or a contract a pick already holds, the board keeps the last good
+figures, says "Last refresh failed", and tries again at the next 5-minute slot. When it refuses a
+strike a pick has yet to choose from, that pick reads **Strikes not confirmed** and the next refresh
+asks only for the strikes still missing. After a refusal the board asks more slowly for the rest of
+the day. It logs in once a day. After four refused or
 expired sessions it stops for the day, and the scheduler alerts you.
 
 ## What it never does

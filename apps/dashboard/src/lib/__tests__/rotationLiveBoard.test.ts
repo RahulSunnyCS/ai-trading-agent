@@ -5,6 +5,8 @@ import type { LiveBoardResponse, LiveBook, LivePick } from '../../types/rotation
 import {
   bookNet,
   chartLines,
+  hasFigure,
+  leftOutLine,
   legExit,
   lotsLine,
   minuteToChartTime,
@@ -142,5 +144,21 @@ describe('live board view', () => {
     expect(
       refreshDone(response({ state: { last_ok_at: '2026-11-03T15:16:00+05:30' } }), asked),
     ).toBe(true);
+  });
+});
+
+describe('a pick whose strikes are not confirmed', () => {
+  it('has no figure, and the total says it is left out', () => {
+    const unconfirmed = pick({ state: 'unconfirmed', legs: [], curve: [], net: 0 });
+    expect(hasFigure(unconfirmed)).toBe(false);
+    expect(hasFigure(pick({ state: 'waiting' }))).toBe(false);
+    expect(hasFigure(pick())).toBe(true);
+    expect(leftOutLine(book())).toBeNull();
+    expect(leftOutLine(book({ picks: [pick(), unconfirmed] }))).toBe(
+      '1 pick left out: strikes not confirmed',
+    );
+    expect(leftOutLine(book({ picks: [unconfirmed, unconfirmed] }))).toBe(
+      '2 picks left out: strikes not confirmed',
+    );
   });
 });

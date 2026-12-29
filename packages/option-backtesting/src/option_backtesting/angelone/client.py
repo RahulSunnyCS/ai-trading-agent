@@ -64,9 +64,13 @@ class AngelClient:
         post: Post = post_json,
         master_loader: Callable[[], list[dict]] | None = None,
         rate_budget_s: float = RATE_BUDGET_S,
+        slow_to_s: float | None = None,
     ) -> None:
         self._session = session
-        self._min_interval_s = min_interval_s
+        #: the gap between requests; with `slow_to_s`, half as long again after each refusal, up to
+        #: that (the live board, which keeps the slower pace for its next refresh)
+        self.min_interval_s = min_interval_s
+        self._slow_to_s = slow_to_s
         self._rate_budget_s = rate_budget_s
         self._post = post
         self._master_loader = master_loader
@@ -107,7 +111,7 @@ class AngelClient:
         headers = request_headers(self._session.api_key, self._session.public_ip, self._session.jwt)
         limit_step, network_tries = 0, 0
         while True:
-            wait = self._last_call + self._min_interval_s - time.monotonic()
+            wait = self._last_call + self.min_interval_s - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
             self._last_call = time.monotonic()
@@ -117,6 +121,9 @@ class AngelClient:
             message = str(payload.get("message") or "")
             if status == 429 or rate_limited(message):
                 self._note_limit()
+                if self._slow_to_s is not None:
+                    slower = min(self.min_interval_s * 1.5, self._slow_to_s)
+                    self.min_interval_s = max(self.min_interval_s, slower)
                 delay = RATE_COOLDOWNS_S[min(limit_step, len(RATE_COOLDOWNS_S) - 1)]
                 if self.rate_wait_s + delay > self._rate_budget_s:
                     raise AngelRateLimited(

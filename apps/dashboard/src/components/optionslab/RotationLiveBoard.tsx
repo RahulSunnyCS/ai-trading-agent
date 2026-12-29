@@ -18,6 +18,8 @@ import {
   STATE_LABEL,
   bookNet,
   chartLines,
+  hasFigure,
+  leftOutLine,
   legExit,
   lotsLine,
   pickNet,
@@ -48,6 +50,7 @@ const STATE_STATUS: Record<LivePick['state'], Status> = {
   open: 'open',
   closed: 'closed',
   no_data: 'attention',
+  unconfirmed: 'attention',
 };
 
 function money(value: number): string {
@@ -160,8 +163,13 @@ function PickRows({
             </ul>
           )}
         </Td>
-        <Td dense align="right" numeric className={`align-top ${pnlClass(value)}`}>
-          {pick.state === 'waiting' ? '—' : money(value)}
+        <Td
+          dense
+          align="right"
+          numeric
+          className={`align-top ${hasFigure(pick) ? pnlClass(value) : 'text-faint'}`}
+        >
+          {hasFigure(pick) ? money(value) : '—'}
         </Td>
       </TRow>
     </>
@@ -178,6 +186,7 @@ function BookPanel({
   slippage: boolean;
 }) {
   const total = bookNet(book, view, slippage);
+  const leftOut = leftOutLine(book);
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
@@ -188,6 +197,7 @@ function BookPanel({
             {book.expiry_only ? ` · ${book.expiry_only} only (expiry day)` : ''}
             {book.late ? ' · recorded late' : ''}
           </p>
+          {leftOut ? <p className="text-[11px] text-warning">{leftOut}</p> : null}
         </div>
         <div className={`text-xl font-semibold tabular-nums ${pnlClass(total)}`}>
           {money(total)}

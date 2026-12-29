@@ -207,29 +207,183 @@ def books() -> list[lb.BookPicks]:
     ]
 
 
-def test_the_second_refresh_reads_only_the_held_contracts(monkeypatch):
-    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
-    now = start(41) + 1
-    first = FakeClient(40)
-    snap = lb.fetch_and_build(
-        first, DAY, books(), {"rows": {}}, master=master_rows(), now=lambda: now, log=lambda m: None
-    )
-    assert first.calls == 2 + 2 * len(STRIKES)  # VIX, index, the whole band
-    pick = snap["books"][0]["picks"][0]
-    assert pick["state"] == "open" and pick["strikes_sure"]
-    second = FakeClient(40)
-    again = lb.fetch_and_build(
-        second,
+def refresh_once(client, *, minute: int = 40, picks=None, memory=None, previous=None) -> dict:
+    return lb.fetch_and_build(
+        client,
         DAY,
-        books(),
+        picks or books(),
         {"rows": {}},
         master=master_rows(),
-        previous=snap,
-        now=lambda: now,
+        memory=memory,
+        previous=previous,
+        now=lambda: start(minute + 1) + 1,
         log=lambda m: None,
     )
+
+
+def premium_books() -> list[lb.BookPicks]:
+    """N_p80_0947: both legs sold at the premium closest to 80, so it chooses from a band."""
+    return [lb.BookPicks("t1", "Adaptive Tuned", ["N_p80_0947"], [], {"NIFTY": "0"}, False, None)]
+
+
+class PricedClient(FakeClient):
+    """Premiums that fall with moneyness: 23600 + n * 50 CE is 100 - 10n, PE the mirror."""
+
+    def bars(self, exchange, token, day):
+        self.calls += 1
+        self.tokens.append(token)
+        if token in self.fail:
+            raise RuntimeError("HTTP 403, not JSON: Access denied because of exceeding access rate")
+        price = {"IDX": 23600.0, "VIX": 15.0}.get(token)
+        if price is None:
+            away = (int(token[:-2]) - 23600) / 50 * (1 if token.endswith("CE") else -1)
+            price = max(1.0, 100.0 - 10.0 * away)
+        return flat(price, self.last)
+
+
+def test_a_strike_type_pick_reads_only_its_own_contracts(monkeypatch):
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    first = FakeClient(40)
+    snap = refresh_once(first)
+    assert first.calls == 4 and set(first.tokens[2:]) == {"23650CE", "23550PE"}  # no band
+    pick = snap["books"][0]["picks"][0]
+    assert pick["state"] == "open" and pick["strikes_sure"]
+    second = FakeClient(40)  # a restarted loop: no memory, only the snapshot
+    again = refresh_once(second, previous=snap)
     assert second.calls == 4 and set(second.tokens[2:]) == {"23650CE", "23550PE"}
     assert again["books"][0]["picks"][0]["net"] == pick["net"]
+
+
+def test_a_premium_pick_reads_its_band_once(monkeypatch):
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    memory = lb.Memory()
+    first = PricedClient(40)
+    snap = refresh_once(first, picks=premium_books(), memory=memory)
+    assert first.calls == 2 + 2 * len(STRIKES)
+    legs = {(x["strike"], x["option_type"]) for x in snap["books"][0]["picks"][0]["legs"]}
+    assert legs == {(23700, "CE"), (23500, "PE")}
+    second = PricedClient(45)
+    refresh_once(second, minute=45, picks=premium_books(), memory=memory)
+    assert set(second.tokens[2:]) == {"23700CE", "23500PE"}
+
+
+def test_a_refused_band_strike_is_asked_again_alone(monkeypatch):
+    """The Dec 2026 fault: one refused strike made every later refresh read the whole band."""
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    memory = lb.Memory()
+    first = PricedClient(40, fail={"23700CE"})
+    snap = refresh_once(first, picks=premium_books(), memory=memory)
+    pick, book = snap["books"][0]["picks"][0], snap["books"][0]
+    # without 23700CE the engine would sell a neighbour: no figure at all rather than that one
+    assert pick["state"] == "unconfirmed" and not pick["strikes_sure"]
+    assert pick["legs"] == [] and book["per_lot"]["net"] == 0 and book["curve"] == []
+    assert any("could not be read" in n for n in snap["notes"])
+
+    second = PricedClient(45)
+    snap = refresh_once(second, minute=45, picks=premium_books(), memory=memory, previous=snap)
+    assert set(second.tokens[2:]) == {"23700CE", "23500PE"}  # the missing one, and the other leg
+    pick = snap["books"][0]["picks"][0]
+    assert pick["state"] == "open" and pick["strikes_sure"]
+    whole = refresh_once(PricedClient(45), minute=45, picks=premium_books())
+    assert pick == whole["books"][0]["picks"][0]  # the same as a band read in one go
+
+
+def test_a_run_of_refusals_leaves_the_rest_of_the_band_to_the_next_refresh(monkeypatch):
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    every = {f"{k}{side}" for k in STRIKES for side in ("CE", "PE")}
+    client = PricedClient(40, fail=every)
+    snap = refresh_once(client, picks=premium_books(), memory=lb.Memory())
+    assert client.calls == 2 + 2 * lb.GIVE_UP_AFTER  # each strike is tried twice
+    assert snap["books"][0]["picks"][0]["state"] == "unconfirmed"
+
+
+def test_a_buy_pick_still_watching_does_not_read_its_band_again(monkeypatch):
+    """Its breakout has not come, so no trade shows its contracts: 23 and 25 Nov 2026 re-read the
+    band all day."""
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    picks = [lb.BookPicks("t1", "Adaptive Tuned", ["N_buy_0947"], [], None, False, None)]
+    memory = lb.Memory()
+    snap = refresh_once(PricedClient(40), picks=picks, memory=memory)
+    assert snap["books"][0]["picks"][0]["legs"] == []
+    second = PricedClient(45)
+    refresh_once(second, minute=45, picks=picks, memory=memory)
+    assert len(second.tokens) == 4  # VIX, the index, the CE and the PE it watches
+
+
+def test_a_held_contract_refused_keeps_the_last_snapshot(monkeypatch):
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    memory = lb.Memory()
+    refresh_once(PricedClient(40), picks=premium_books(), memory=memory)
+    with pytest.raises(lb.NotRead):
+        refresh_once(
+            PricedClient(45, fail={"23700CE"}), minute=45, picks=premium_books(), memory=memory
+        )
+
+
+def test_a_held_contract_refused_twice_is_still_read(monkeypatch):
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    memory = lb.Memory()
+    refresh_once(PricedClient(40), picks=premium_books(), memory=memory)
+
+    class Twice(PricedClient):
+        def bars(self, exchange, token, day):
+            self.fail = {"23700CE"} if self.tokens.count("23700CE") < 2 else set()
+            return super().bars(exchange, token, day)
+
+    snap = refresh_once(Twice(45), minute=45, picks=premium_books(), memory=memory)
+    assert snap["books"][0]["picks"][0]["state"] == "open" and snap["as_of"] == "10:01"
+
+
+def test_an_empty_answer_never_swaps_a_held_strike(monkeypatch):
+    """Without the held 23700CE's bars the engine would sell 23750CE, and keep it all day."""
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    memory = lb.Memory()
+    snap = refresh_once(PricedClient(40), picks=premium_books(), memory=memory)
+
+    class Empty(PricedClient):
+        def bars(self, exchange, token, day):
+            answer = super().bars(exchange, token, day)
+            return {} if token == "23700CE" else answer
+
+    with pytest.raises(lb.NotRead):
+        refresh_once(Empty(45), minute=45, picks=premium_books(), memory=memory, previous=snap)
+    snap = refresh_once(
+        PricedClient(50), minute=50, picks=premium_books(), memory=memory, previous=snap
+    )
+    legs = {(x["strike"], x["option_type"]) for x in snap["books"][0]["picks"][0]["legs"]}
+    assert legs == {(23700, "CE"), (23500, "PE")}
+
+
+def test_a_new_day_starts_with_nothing_remembered():
+    memory = lb.Memory(DAY, {"NIFTY": {}}, {"A": {1}}, 1.2)
+    assert memory.for_day(DAY).held == {"A": {1}}
+    memory.for_day(date(2026, 11, 4))
+    assert (memory.reads, memory.held, memory.interval_s) == ({}, {}, None)
+
+
+def test_a_refusal_slows_the_next_requests_and_the_next_refresh(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from option_backtesting.angelone import client as angel
+
+    monkeypatch.setattr(angel.time, "sleep", lambda s: None)
+    monkeypatch.setattr(lb, "scrip_master", lambda day, loader=None: [])
+    monkeypatch.setattr(lb, "read_for_session", lambda day: ({"rows": {}}, None))
+    paces: list[float] = []
+
+    def fetch_and_build(client, *args, **kwargs):
+        paces.append(client.min_interval_s)
+        answers = iter([(403, {"message": "exceeding access rate"}), (200, {"status": True})])
+        client._post = lambda path, body, headers: next(answers)
+        client._call("/x", {})
+        return {"refreshed_at": "x", "books": []}
+
+    monkeypatch.setattr(lb, "fetch_and_build", fetch_and_build)
+    session = SimpleNamespace(api_key="k", public_ip=None, jwt="j")
+    memory = lb.Memory()
+    for _ in range(5):
+        lb.refresh(session, DAY, tmp_path, by="t", log=lambda m: None, books=books(), memory=memory)
+    assert paces == pytest.approx([0.4, 0.6, 0.9, 1.2, 1.2])
 
 
 def test_a_rate_limited_refresh_gives_up_fast_not_after_the_evening_budget(tmp_path, monkeypatch):
@@ -246,7 +400,7 @@ def test_a_rate_limited_refresh_gives_up_fast_not_after_the_evening_budget(tmp_p
     monkeypatch.setattr(lb, "read_for_session", lambda day: ({"rows": {}}, None))
 
     def fetch_and_build(client, *args, **kwargs):
-        client._min_interval_s = 0.0
+        client.min_interval_s = 0.0
         client._post = lambda path, body, headers: (200, {"message": "exceeding access rate"})
         client._call("/rest/secure/angelbroking/historical/v1/getCandleData", {})
 
@@ -288,18 +442,11 @@ def test_an_index_that_cannot_be_read_keeps_the_last_snapshot(monkeypatch):
         )
 
 
-def test_a_band_strike_that_fails_leaves_the_pick_unsure(monkeypatch):
+def test_an_entered_contract_that_fails_leaves_the_pick_unconfirmed(monkeypatch):
     monkeypatch.setattr(lb.time, "sleep", lambda s: None)
-    snap = lb.fetch_and_build(
-        FakeClient(40, fail={"23800CE"}),
-        DAY,
-        books(),
-        {"rows": {}},
-        master=master_rows(),
-        now=lambda: start(41) + 1,
-        log=lambda m: None,
-    )
-    assert snap["books"][0]["picks"][0]["strikes_sure"] is False
+    snap = refresh_once(FakeClient(40, fail={"23650CE"}))
+    pick = snap["books"][0]["picks"][0]
+    assert pick["state"] == "unconfirmed" and pick["strikes_sure"] is False
     assert any("could not be read" in n for n in snap["notes"])
 
 

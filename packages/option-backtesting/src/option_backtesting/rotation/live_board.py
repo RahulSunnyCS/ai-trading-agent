@@ -5,11 +5,15 @@ The picks are the list last evening's message sent for today (`result.read_tenta
 of truth since 2026-11-09 (owner); the day's journal entry only when no evening list was saved.
 
 Every refresh reads the day's 1-minute bars of what the picks need and nothing else: the index and
-India VIX, and for each index a pick trades, its picked expiry's strikes from `BAND` below the
-day's low to `BAND` above its high. That is about 70 requests a refresh for one index. The bars stay
-in memory. Nothing goes to the lake or the catalog, so the evening collection and its checks are
-untouched. The figures are the engine's (`legwise.engine.simulate_day`, the same call `rotation
-update` scores the day with), so they are what the evening result will say if the bars agree.
+India VIX, and the contracts the engine asks for when each pick is run (`_settle`), about 15
+requests. Only a closest-premium pick needs a strike band, once: `BAND` strikes beyond the index's
+range up to its entry minute. What was read stays in memory for the day (`Memory`), so a strike
+Angel One refused is asked for again on its own, never the whole band; until every one it needs is
+in, the pick is *unconfirmed* and shows no figure, since a partial band can give it a wrong strike.
+A refusal also slows the day's later requests (`SLOW_TO_S`). Nothing goes to the lake or the
+catalog, so the evening collection and its checks are untouched. The figures are the engine's
+(`legwise.engine.simulate_day`, the same call `rotation update` scores the day with), so they are
+what the evening result will say if the bars agree.
 
 A pick whose entry minute has not come is *waiting*. A leg still held is *open* and marked at the
 last complete bar's close. The engine runs on to the exit time on forward-filled prices that never
@@ -42,7 +46,7 @@ import threading
 import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -79,6 +83,16 @@ STALE_S = 30
 #: collection) would hold the Angel One guard's lock far past what any other user waits for it
 #: (`check.LOCK_WAIT_S`).
 RATE_BUDGET_S = 15.0
+#: the slowest pace a refused refresh drops to (seconds between requests), kept for the day: at the
+#: client's 0.4 s about half the requests of a band were refused (Nov-Dec 2026)
+SLOW_TO_S = 1.2
+#: strikes refused in a row before a refresh leaves the rest of the band to the next one
+GIVE_UP_AFTER = 3
+#: tries at an instrument the refresh cannot do without (the index, a contract a pick holds: one
+#: refused drops the refresh), and at a band strike, which the next refresh can ask for again
+MUST_TRIES, BAND_TRIES = 4, 2
+#: how often one refresh runs a pick again to find the contracts it asks for (one a re-entry)
+MAX_ROUNDS = 10
 #: the Adaptive list in a journal entry
 LIST_KEY = "C"
 #: (book, track, display name) — the names the dashboard's cards use
@@ -320,14 +334,6 @@ def band(strikes: list[float], low: float, high: float, width: int = BAND) -> li
     return strikes[lo:hi]
 
 
-def expiries_needed(specs: Iterable[LegwiseStrategy], day: date, listed: list[date]) -> list[date]:
-    """The expiries the picks' legs resolve to on `day` (weekly, next weekly, monthly)."""
-    probe = DayData(day, "", Series.empty(), {}, listed, None)
-    kinds = {leg.expiry for spec in specs for leg in spec.legs}
-    out = {e for kind in kinds if (e := pick_expiry(probe, kind)) is not None}
-    return sorted(out)
-
-
 # --- running a pick -------------------------------------------------------------------------
 
 
@@ -386,7 +392,8 @@ def _trade_rows(
 
 
 def blank_row(name: str, spec: LegwiseStrategy, state: str, role: str = "core") -> dict:
-    """A pick with nothing to show yet: `waiting` (before its entry) or `no_data` (no bars)."""
+    """A pick with nothing to show yet: `waiting` (before its entry), `no_data` (no bars) or
+    `unconfirmed` (a strike it may hold could not be read, so any figure could be wrong)."""
     head, params = labels.label(name)
     return {
         "variant": name,
@@ -487,11 +494,12 @@ def build_board(
     source: str = "angelone",
     notes: list[str] | None = None,
     edges: dict[tuple[str, str], tuple[float, float]] | None = None,
-    unfixed: set[str] | None = None,
     unsure: set[str] | None = None,
     specs: dict[str, LegwiseStrategy] | None = None,
 ) -> dict:
-    """The snapshot: every book's picks run on the bars so far, per lot and at your lots."""
+    """The snapshot: every book's picks run on the bars so far, per lot and at your lots. A pick in
+    `unsure` is shown `unconfirmed` and left out of its book's totals and curve. `edges` is the
+    strike range read per (pick, expiry), for the picks chosen from a band."""
     reference = default_reference_data()
     sizing = date.fromisoformat(SIZING_DATE)
     notes = list(notes or [])
@@ -507,13 +515,17 @@ def build_board(
                     blank = blank_row(name, spec, "no_data", role)
                     rows.append({**blank, "lots": lots.get(name, 0)})
                     continue
+                if name in (unsure or set()):
+                    blank = blank_row(name, spec, "unconfirmed", role)
+                    rows.append({**blank, "lots": lots.get(name, 0), "strikes_sure": False})
+                    continue
                 row = run_pick(
                     name, spec, days[u], last[u], role=role, reference=reference, sizing=sizing
                 )
                 row["lots"] = lots.get(name, 0)
-                row["strikes_sure"] = name not in (unsure or set())
-                for leg in row["legs"] if unfixed is None or name in unfixed else []:
-                    edge = (edges or {}).get((u, leg["expiry"]))
+                row["strikes_sure"] = True
+                for leg in row["legs"]:
+                    edge = (edges or {}).get((name, leg["expiry"]))
                     if edge is not None and (leg["strike"] <= edge[0] or leg["strike"] >= edge[1]):
                         notes.append(
                             f"{name}: {leg['contract']} is at the edge of the strikes read; "
@@ -596,8 +608,8 @@ def scrip_master(day: date, loader: Callable[[], list[dict]] | None = None) -> l
 
 def fixed_contracts(previous: dict | None, specs: dict[str, LegwiseStrategy]) -> dict[str, set]:
     """{variant: its contracts} for every pick an earlier snapshot of the day shows with all its
-    legs entered: its strikes are chosen once, at entry, so later refreshes read only those
-    contracts (about 15 requests instead of 70). A pick not yet fully entered is not fixed."""
+    legs entered: its strikes are chosen once, at entry, so a loop restarted mid-day (an empty
+    `Memory`) reads only those contracts, not the band. A pick not fully entered is not fixed."""
     out: dict[str, set] = {}
     for b in (previous or {}).get("books", []):
         for p in b.get("picks", []):
@@ -605,7 +617,7 @@ def fixed_contracts(previous: dict | None, specs: dict[str, LegwiseStrategy]) ->
             legs = p.get("legs") or []
             if spec is None or p.get("state") not in ("open", "closed"):
                 continue
-            if not p.get("strikes_sure", True):  # chosen from a band Angel One sent only in part
+            if not p.get("strikes_sure", True):  # an old snapshot, or an unconfirmed pick
                 continue
             if len({leg["leg"] for leg in legs}) < len(spec.legs):
                 continue
@@ -619,20 +631,173 @@ def fixed_contracts(previous: dict | None, specs: dict[str, LegwiseStrategy]) ->
     return out
 
 
-def _read_bars(client, exchange: str, token: str, day: date, cutoff: float) -> Bars | None:
+def _read_bars(
+    client, exchange: str, token: str, day: date, cutoff: float, tries: int = BAND_TRIES
+) -> Bars | None:
     """One instrument's bars so far; None when Angel One would not answer (rate limit, an error)
-    after one more try. A rejected session is raised (the caller logs in again)."""
+    after `tries`. A rejected session is raised (the caller logs in again)."""
     from ..angelone.auth import AngelCredentialsError
 
-    for attempt in range(2):
+    for attempt in range(tries):
         try:
             return complete(client.bars(exchange, token, day), cutoff)
         except AngelCredentialsError:
             raise  # a rejected session: the caller logs in again (it subclasses RuntimeError)
         except RuntimeError:
-            if attempt == 0:
+            if attempt + 1 < tries:
                 time.sleep(3)
     return None
+
+
+@dataclass
+class Memory:
+    """What one day's refreshes have read, kept between them by the loop (`Board`)."""
+
+    day: date | None = None
+    #: per index: {contract: (its bars, the session minute they were read to)}
+    reads: dict[str, dict[tuple, tuple[Bars, int]]] = field(default_factory=dict)
+    #: {pick: the contracts it asked for}, only once all of them had been read
+    held: dict[str, set] = field(default_factory=dict)
+    #: seconds between requests, once a refusal has slowed them
+    interval_s: float | None = None
+
+    def for_day(self, day: date) -> Memory:
+        if self.day != day:
+            self.day, self.reads, self.held, self.interval_s = day, {}, {}, None
+        return self
+
+
+class _Asked(dict):
+    """A chain that notes every contract the engine selects, listed in it or not: the only way to
+    see the contract of a leg that has not entered (a range breakout still watching)."""
+
+    def __init__(self, chain: dict) -> None:
+        super().__init__(chain)
+        self.asked: set = set()
+
+    def __contains__(self, key: object) -> bool:
+        self.asked.add(key)
+        return super().__contains__(key)
+
+    def __getitem__(self, key):
+        self.asked.add(key)
+        return super().__getitem__(key)
+
+
+def _band_keys(
+    spec: LegwiseStrategy, day: date, spot_bars: Bars, by_key: dict
+) -> tuple[set, dict[str, tuple[float, float]]]:
+    """(contracts, {expiry: (lowest, highest strike)}) a pick's closest-premium legs choose from:
+    `BAND` strikes beyond the index's range up to the entry minute, so the same set all day."""
+    entry = minute_index(spec.entry_time)
+    upto = [v for e, v in spot_bars.items() if bar_minute(e) <= entry] or list(spot_bars.values())
+    low, high = min(v[2] for v in upto), max(v[1] for v in upto)
+    listed = sorted({k[0] for k in by_key})
+    probe = DayData(day, "", Series.empty(), {}, listed, None)
+    keys: set = set()
+    edges: dict[str, tuple[float, float]] = {}
+    for leg in spec.legs:
+        expiry = pick_expiry(probe, leg.expiry)
+        if leg.strike.closest_premium is None or expiry is None:
+            continue
+        strikes = band([k[1] for k in by_key if k[0] == expiry], low, high)
+        if strikes:
+            edges[expiry.isoformat()] = (strikes[0], strikes[-1])
+        keys |= {k for x in strikes if (k := (expiry, x, leg.option_type)) in by_key}
+    return keys, edges
+
+
+@dataclass
+class _Settled:
+    chain: dict
+    unsure: set[str]
+    edges: dict[tuple[str, str], tuple[float, float]]
+    missing: int  # contracts still to be read
+
+
+def _settle(
+    read: Callable[[tuple, int], Bars | None],
+    memory: Memory,
+    base: DayData,
+    entered: dict[str, LegwiseStrategy],
+    fixed: dict[str, set],
+    by_key: dict,
+    spot_bars: Bars,
+    m: int,
+) -> _Settled:
+    """Read what the entered picks of one index need, and no more. First the contracts they already
+    hold (one refused = NotRead: the last snapshot stays); then the band strikes a closest-premium
+    pick still lacks, nearest the index first; then each pick is run and any contract it selects
+    that has not been read to minute `m` is read, until none is left. A pick with a contract
+    refused on the way is `unsure`; whatever was read is remembered."""
+    u = base.underlying
+    known = memory.reads.setdefault(u, {})
+    refused: set = set()
+
+    def fetch(key: tuple, tries: int = MUST_TRIES) -> bool:
+        bars = read(key, tries)
+        # an empty answer for a contract that had bars is a refusal too: storing it would drop the
+        # contract from the chain, and the engine would settle on a neighbour for the whole day
+        if bars is None or (not bars and key in known and known[key][0]):
+            refused.add(key)
+            return False
+        known[key] = (bars, m)
+        return True
+
+    def stale(key: tuple) -> bool:
+        return key in by_key and (key not in known or known[key][1] < m)
+
+    held = {n: memory.held.get(n) or fixed.get(n) or set() for n in entered}
+    for key in sorted(k for k in set().union(*held.values()) if stale(k)):
+        if not fetch(key):
+            raise NotRead(
+                f"Angel One would not send {u} {key[1]:g}{key[2]} (rate limit); last snapshot kept"
+            )
+
+    edges: dict[tuple[str, str], tuple[float, float]] = {}
+    bands: dict[str, set] = {}
+    lacking: set = set()
+    for n, spec in entered.items():
+        if held[n]:
+            continue
+        keys, ends = _band_keys(spec, base.day, spot_bars, by_key)
+        edges |= {(n, expiry): e for expiry, e in ends.items()}
+        # the strike is chosen on prices up to the bar before the entry minute
+        entry = minute_index(spec.entry_time)
+        bands[n] = {k for k in keys if k not in known or known[k][1] + 1 < entry}
+        lacking |= bands[n]
+    spot = spot_bars[max(spot_bars)][3]
+    in_a_row = 0
+    for key in sorted(lacking, key=lambda k: (abs(k[1] - spot), k)):
+        in_a_row = 0 if fetch(key, BAND_TRIES) else in_a_row + 1
+        if in_a_row >= GIVE_UP_AFTER:
+            break
+    lacking = {k for k in lacking if k not in known or known[k][1] < m}
+    unsure = {n for n, keys in bands.items() if keys & lacking}
+
+    sizing = date.fromisoformat(SIZING_DATE)
+    reference = default_reference_data()
+    asked: dict[str, set] = {}
+    for _ in range(MAX_ROUNDS):
+        chain = {k: to_series(bars, m) for k, (bars, _at) in known.items() if bars}
+        for n, spec in entered.items():
+            if n in unsure:
+                continue
+            seen = _Asked(chain)
+            simulate_day(spec, replace(base, chain=seen), reference, sizing)
+            asked[n] = {k for k in seen.asked if k in by_key}
+        need = {k for keys in asked.values() for k in keys if stale(k)} - refused
+        if not need:
+            break
+        for key in sorted(need):
+            fetch(key)
+    for n, keys in asked.items():
+        if any(stale(k) for k in keys):
+            unsure.add(n)
+        else:
+            memory.held[n] = keys
+    missing = lacking | {k for n in unsure for k in asked.get(n, set()) if stale(k)}
+    return _Settled(chain, unsure, edges, len(missing))
 
 
 def fetch_and_build(
@@ -643,15 +808,16 @@ def fetch_and_build(
     *,
     master: list[dict],
     previous: dict | None = None,
+    memory: Memory | None = None,
     now: Callable[[], float] = time.time,
     log: Log = print,
 ) -> dict:
     """Read the bars the picks need through `client` (an AngelClient with a live session) and
-    build the snapshot. Per index: its bars, India VIX's, each fully entered pick's own contracts
-    (`fixed_contracts`) and, only for a pick that has just entered, the strike band of its expiry
-    (a pick still waiting needs nothing). Raises AngelCredentialsError when the session is
-    rejected."""
+    build the snapshot. Per index: its bars, India VIX's and what `_settle` finds the entered picks
+    need (a pick still waiting needs nothing). `memory` carries what earlier refreshes of the day
+    read. Raises AngelCredentialsError when the session is rejected."""
     cutoff = now()
+    memory = (memory or Memory()).for_day(day)
     names = [n for b in books for n in (*b.core, *b.buy)]
     by_name = {n: load_legwise(strategy_path(n)) for n in names}
     fixed = fixed_contracts(previous, by_name)
@@ -659,77 +825,62 @@ def fetch_and_build(
     days: dict[str, DayData] = {}
     last: dict[str, int] = {}
     edges: dict[tuple[str, str], tuple[float, float]] = {}
-    failed = 0
+    missing = 0
     unsure: set[str] = set()
     vix_bars: Bars = {}
     vix = index_token(master, "INDIAVIX")
     if vix is not None:
         vix_bars = _read_bars(client, *vix, day, cutoff) or {}
     for u in sorted({underlying_of(n) for n in names}):
-        mine_names = [n for n in names if underlying_of(n) == u]
         token = index_token(master, u)
         if token is None:
             notes.append(f"{u}: not found in Angel One's scrip master")
             continue
-        read = _read_bars(client, *token, day, cutoff)
-        if read is None:
+        spot_bars = _read_bars(client, *token, day, cutoff, MUST_TRIES)
+        if spot_bars is None:
             raise NotRead(f"Angel One would not send {u}'s bars (rate limit); last snapshot kept")
-        spot_bars = read
         m = last_minute(spot_bars)
         if m is None:
             notes.append(f"{u}: no index bars yet")
             continue
         rows = chain_rows(master, u, day)
-        listed = sorted({r.expiry for r in rows})
         by_key = {(r.expiry, r.strike, r.side): r for r in rows}
-        entered = [n for n in mine_names if minute_index(by_name[n].entry_time) <= m + 1]
-        want: set = set()
-        for n in entered:
-            want |= fixed.get(n, set())
-        fresh = [n for n in entered if n not in fixed]
-        if fresh:
-            lows = [v[2] for v in spot_bars.values()]
-            highs = [v[1] for v in spot_bars.values()]
-            for expiry in expiries_needed([by_name[n] for n in fresh], day, listed):
-                listed_strikes = [r.strike for r in rows if r.expiry == expiry]
-                strikes = band(listed_strikes, min(lows), max(highs))
-                if strikes:
-                    edges[(u, expiry.isoformat())] = (strikes[0], strikes[-1])
-                want |= {k for k in by_key if k[0] == expiry and k[1] in set(strikes)}
-        held = set().union(*(fixed.get(n, set()) for n in entered)) if entered else set()
-        chain: dict = {}
-        for key in sorted(want):
-            r = by_key.get(key)
-            if r is None:
-                continue
-            bars = _read_bars(client, r.exchange, r.token, day, cutoff)
-            if bars is None and key in held:
-                raise NotRead(
-                    f"Angel One would not send {u} {key[1]:g}{key[2]} (rate limit); "
-                    "last snapshot kept"
-                )
-            if bars is None:
-                failed += 1
-                unsure |= set(fresh)
-            elif bars:
-                chain[key] = to_series(bars, m)
-        days[u] = DayData(
+
+        base = DayData(
             day=day,
             underlying=u,
             spot=to_series(spot_bars, m),
-            chain=chain,
-            listed_expiries=listed,
+            chain={},
+            listed_expiries=sorted({r.expiry for r in rows}),
             master_lot_size=rows[0].lot_size if rows else None,
             vix=to_series(vix_bars, m) if vix_bars else None,
         )
+
+        def read(key: tuple, tries: int, by_key: dict = by_key) -> Bars | None:
+            r = by_key[key]
+            return _read_bars(client, r.exchange, r.token, day, cutoff, tries)
+
+        entered = {
+            n: by_name[n]
+            for n in names
+            if underlying_of(n) == u and minute_index(by_name[n].entry_time) <= m + 1
+        }
+        got = _settle(read, memory, base, entered, fixed, by_key, spot_bars, m)
+        unsure |= got.unsure
+        edges |= got.edges
+        missing += got.missing
+        days[u] = replace(base, chain=got.chain)
         last[u] = m
-        log(f"{u}: {len(chain)} contracts to {minute_label(m + 1)}, {client.calls} requests so far")
-    if failed:
-        notes.append(
-            f"{failed} strike(s) near the edge of the band could not be read from Angel One "
-            "(rate limit); a pick that entered just now may choose its strike again next refresh"
+        log(
+            f"{u}: {len(got.chain)} contracts to {minute_label(m + 1)}, "
+            f"{client.calls} requests so far"
+            + (f", {got.missing} still to read" if got.missing else "")
         )
-    # only a pick chosen from the band this refresh can sit on its edge
+    if missing:
+        notes.append(
+            f"{missing} strike(s) could not be read from Angel One yet (rate limit); a pick that "
+            "needs one shows no figure until the next refresh reads it"
+        )
     return build_board(
         day,
         books,
@@ -739,7 +890,6 @@ def fetch_and_build(
         refreshed_at=datetime.fromtimestamp(cutoff, IST),
         notes=notes,
         edges=edges,
-        unfixed={n for n in names if n not in fixed},
         unsure=unsure,
         specs=by_name,
     )
@@ -844,17 +994,21 @@ def refresh(
     client_factory=None,
     master_loader: Callable[[], list[dict]] | None = None,
     books: list[BookPicks] | None = None,
+    memory: Memory | None = None,
 ) -> dict | None:
     """One refresh with a live Angel One `session`, written to the day's snapshot. The caller holds
     the login guard's lock. Returns the snapshot, or None when no picks are recorded yet (`books`
-    is the day's picks when the caller has read them already, so the journals are not read
-    twice). Raises AngelCredentialsError when the session is rejected (the caller logs in again)."""
+    is the day's picks when the caller has read them already, so the journals are not read twice;
+    `memory` what the day's earlier refreshes read). Raises AngelCredentialsError when the session
+    is rejected (the caller logs in again)."""
     from ..angelone.auth import AngelCredentialsError
 
     root = root or data_dir()
     day = day or now_ist().date()
     if books is None:
         books = todays_picks(day, root)
+    memory = (memory or Memory()).for_day(day)
+    client = None
     started = now_ist()
     _update_state(root, refreshing=True, started_at=_iso(started), by=by)
     try:
@@ -863,16 +1017,28 @@ def refresh(
             return None
         settings, _ = read_for_session(day)
         if client_factory is None:
-            from ..angelone.client import AngelClient
+            from ..angelone.client import MIN_INTERVAL_S, AngelClient
 
             def client_factory(session):
-                return AngelClient(session, rate_budget_s=RATE_BUDGET_S)
+                return AngelClient(
+                    session,
+                    min_interval_s=memory.interval_s or MIN_INTERVAL_S,
+                    rate_budget_s=RATE_BUDGET_S,
+                    slow_to_s=SLOW_TO_S,
+                )
 
         client = client_factory(session)
         master = scrip_master(day, master_loader)
         previous = _read_json(snapshot_path(day, root))
         snap = fetch_and_build(
-            client, day, books, settings, master=master, previous=previous, log=log
+            client,
+            day,
+            books,
+            settings,
+            master=master,
+            previous=previous,
+            memory=memory,
+            log=log,
         )
         snap["requests"] = client.calls
         snap["took_s"] = round((now_ist() - started).total_seconds(), 1)
@@ -893,6 +1059,9 @@ def refresh(
             last_error_at=_iso(now_ist()),
         )
         raise
+    finally:
+        # a refusal's slower pace holds for the rest of the day
+        memory.interval_s = getattr(client, "min_interval_s", None) or memory.interval_s
 
 
 def login(source: str = "live-board", wait: bool = True, root: Path | None = None):
@@ -920,6 +1089,7 @@ class Board:
         self.log = log
         self.session = None
         self.logins = 0
+        self.memory = Memory()
 
     def _login(self) -> None:
         if self.logins >= self.MAX_LOGINS:
@@ -943,7 +1113,9 @@ class Board:
                 self._login()
             try:
                 with check.held("live-board", root=self.root):
-                    return refresh(self.session, day, self.root, by=by, log=self.log)
+                    return refresh(
+                        self.session, day, self.root, by=by, log=self.log, memory=self.memory
+                    )
             except AngelCredentialsError as error:
                 if "rejected the session" not in str(error) or attempt == 1:
                     raise
