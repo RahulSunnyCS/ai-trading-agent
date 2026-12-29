@@ -207,6 +207,10 @@ of 184 learning days, 77 and 80 of 290 test days.
 
 ### Checks and caveats
 
+- **Look-ahead:** `check.py` copies each day's option, index and VIX bars only up to the firing minute (and up to
+  11:55), then runs the same loaders, straddle and engine on them. Learning: 184 days, 321 cuts, all 439 triggers of
+  both books and six variants found again. Test, 75% / no gate: 290 days, 332 cuts, all 52 found again. No straddle
+  value, pick P&L or trigger differs. A one-minute leak planted in the straddle, and one in the P&L, were both caught.
 - Learning: 939 of 939 pick-days equal the stored gross. Test: 25 of 1,554 differ, by at most ₹78, all on six days
   (2026-11-06, 11-18, 11-25, 11-30, 12-02, 12-11). The first two were scored on Angel One bars and later repaired
   from Fyers (BL-238); the same cause is likely for the other four, not checked. Both sides use the same bars.
@@ -244,6 +248,10 @@ Put to the owner on 2026-12-28, all answered (2026-12-29).
   Phase 0 frozen and committed before any script or run. No `TODO.md` row: the item opens and closes on one branch.
 - 2026-12-29 — learning half run once. Checks first: 939 of 939 pick-days equal the stored gross, a cut pick
   equals the engine's MTM on 10,645 checks, 229 triggers found again from the bars up to their minute, one day
-  worked by hand. By the registered selection **75% / no gate** goes to the test half (fired 48 of 184 days,
+  worked by hand. (The 229-trigger check proved nothing: corrected below.) By the registered selection **75% / no gate** goes to the test half (fired 48 of 184 days,
   +₹40 a day [−92, +178], +₹440 against P1 [−93, +989]). The test half was not simulated before this commit.
 - 2026-12-29 — test half read once for 75% / no gate: **fails both marks, killed**. Nothing live was changed.
+- 2026-12-29 — correction from the review of PR 499: the look-ahead check reported on the learning half could not
+  fail (it blanked values the trigger never reads), so Phase 0's check had not been done when the results were read.
+  Rewritten to rebuild everything from bars that stop at the firing minute and run on both halves: no difference, so
+  no result changes. No comparison was re-run.

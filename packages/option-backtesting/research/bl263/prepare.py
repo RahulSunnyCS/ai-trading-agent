@@ -58,17 +58,15 @@ def spec(name: str):
     return load_legwise(strategy_path(name))
 
 
-def sim_day(day: date, names: list[str]) -> str:
-    """One day's picks: trades, the minute MTM at 0% slippage and each trade's contract closes."""
-    target = OUT / "days" / f"{day}.json"
-    if target.exists():
-        return "kept"
+def replay(root: Path, day: date, names: list[str]) -> dict:
+    """The picks run over one day's bars under `root`: trades, the minute MTM at 0% slippage and each
+    trade's contract closes."""
     loaded: dict = {}
     out = {}
     for name in names:
         u = underlying_of(name)
         if u not in loaded:
-            loaded[u] = load_day(ROOT, u, day)
+            loaded[u] = load_day(root, u, day)
         r = simulate_day(
             spec(name), loaded[u], default_reference_data(), date.fromisoformat(SIZING_DATE)
         )
@@ -81,7 +79,14 @@ def sim_day(day: date, names: list[str]) -> str:
                 [t.position, t.qty, t.entry_min, t.entry_price, t.exit_min, t.exit_price, closes]
             )
         out[name] = {"gross": r.gross, "mtm": r.mtm, "trades": trades}
-    write(target, out)
+    return out
+
+
+def sim_day(day: date, names: list[str]) -> str:
+    target = OUT / "days" / f"{day}.json"
+    if target.exists():
+        return "kept"
+    write(target, replay(ROOT, day, names))
     return "done"
 
 
