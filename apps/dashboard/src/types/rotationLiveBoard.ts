@@ -4,7 +4,8 @@
  * `yours`; `net_slipped` carries the Rotation pages' 0.5% slippage on every fill.
  */
 
-export type LivePickState = 'waiting' | 'open' | 'closed' | 'no_data';
+/** `unconfirmed`: a strike the pick may hold could not be read yet, so it has no legs or figure. */
+export type LivePickState = 'waiting' | 'open' | 'closed' | 'no_data' | 'unconfirmed';
 
 export interface LiveLeg {
   leg: string;

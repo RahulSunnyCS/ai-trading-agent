@@ -120,7 +120,9 @@ function BookGrid({
                       ? ' · waiting'
                       : r.state === 'closed'
                         ? ' · closed'
-                        : ''}
+                        : r.state === 'unconfirmed'
+                          ? ' · strikes not confirmed'
+                          : ''}
                 </div>
               </Td>
               {r.cells.map((cell, i) => {
@@ -136,7 +138,9 @@ function BookGrid({
                       cell.value === null
                         ? r.notTraded
                           ? `${r.label}: not traded at your lots`
-                          : `${r.label}: not entered by ${col?.label}`
+                          : r.state === 'unconfirmed'
+                            ? `${r.label}: strikes not confirmed`
+                            : `${r.label}: not entered by ${col?.label}`
                         : `${r.label} at ${col?.label}: ${money(cell.value)}${cell.held ? ' (ended; last value held)' : ''}`
                     }
                   />
