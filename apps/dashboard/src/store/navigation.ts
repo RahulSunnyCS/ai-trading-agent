@@ -229,3 +229,13 @@ export function isRouteHidden(
   const entry = navEntryFor(tab, rest);
   return entry !== undefined && preferences.hidden.includes(entry.id);
 }
+
+/**
+ * True when nothing of a tab is left in the sidebar, so its pages send the visitor to
+ * `firstVisibleEntry`. A page whose other half is still shown (Backtest with only Momentum Lab
+ * hidden) stays open: the visible half links to it, and so do alerts and shared links.
+ */
+export function isTabHidden(preferences: NavigationPreferences, tab: Tab): boolean {
+  const entries = NAV_GROUPS.flatMap((group) => group.items).filter((item) => item.tab === tab);
+  return entries.length > 0 && entries.every((item) => preferences.hidden.includes(item.id));
+}

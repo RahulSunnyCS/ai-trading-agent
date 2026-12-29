@@ -45,6 +45,7 @@ import {
   type NavigationPreferences,
   firstVisibleEntry,
   isRouteHidden,
+  isTabHidden,
   loadNavigationPreferences,
   normalizeNavigationPreferences,
   saveNavigationPreferences,
@@ -183,7 +184,7 @@ export function App() {
 
   // "/" and unknown paths land on the default tab (a legacy shared Momentum link, which used
   // to be "/#momentum-cfg=…", keeps its hash and opens Momentum). A tab the user has hidden
-  // falls back to the first visible one.
+  // falls back to the first visible one; a page whose tab is half hidden still opens.
   useEffect(() => {
     const first = firstVisibleEntry(navigationPreferences);
     if (!tab) {
@@ -195,11 +196,11 @@ export function App() {
         if (landing && !isRouteHidden(navigationPreferences, landing)) replace(landing);
         else replace(first.tab, ...navEntryRest(first));
       }
-    } else if (isRouteHidden(navigationPreferences, tab, rest) && !ARCHIVED_TABS.includes(tab)) {
+    } else if (isTabHidden(navigationPreferences, tab) && !ARCHIVED_TABS.includes(tab)) {
       // An archived screen is hidden from the sidebar, not disabled: its link still opens it.
       replace(first.tab, ...navEntryRest(first));
     }
-  }, [tab, rest, navigationPreferences, replace]);
+  }, [tab, navigationPreferences, replace]);
 
   function updateNavigationPreferences(nextValue: NavigationPreferences): void {
     const next = normalizeNavigationPreferences(nextValue);

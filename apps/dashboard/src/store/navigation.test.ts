@@ -6,6 +6,7 @@ import {
   NAVIGATION_VERSION,
   firstVisibleEntry,
   isRouteHidden,
+  isTabHidden,
   migrateNavigationPreferences,
   moveTabBefore,
   normalizeNavigationPreferences,
@@ -374,6 +375,17 @@ describe('navigation preferences', () => {
       expect(isRouteHidden(researchHidden, 'optionslab')).toBe(false);
       expect(isRouteHidden(researchHidden, 'momentum', ['backtest'])).toBe(true);
       expect(isRouteHidden(researchHidden, 'momentum', ['week'])).toBe(false);
+    });
+
+    it('keeps the pages of a half-hidden tab open, and closes a tab hidden whole', () => {
+      const hide = (...hidden: string[]) => normalizeNavigationPreferences({ hidden });
+      expect(isTabHidden(hide('momentumlab'), 'momentum')).toBe(false);
+      expect(isTabHidden(hide('momentum'), 'momentum')).toBe(false);
+      expect(isTabHidden(hide('momentum', 'momentumlab'), 'momentum')).toBe(true);
+      expect(isTabHidden(hide('optionslab'), 'optionslab')).toBe(false);
+      expect(isTabHidden(hide('today', 'optionslab'), 'optionslab')).toBe(true);
+      expect(isTabHidden(hide('live'), 'live')).toBe(true);
+      expect(isTabHidden(hide(), 'settings')).toBe(false);
     });
   });
 });
