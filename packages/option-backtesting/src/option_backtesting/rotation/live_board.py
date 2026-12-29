@@ -736,7 +736,9 @@ def _settle(
 
     def fetch(key: tuple, tries: int = MUST_TRIES) -> bool:
         bars = read(key, tries)
-        if bars is None:
+        # an empty answer for a contract that had bars is a refusal too: storing it would drop the
+        # contract from the chain, and the engine would settle on a neighbour for the whole day
+        if bars is None or (not bars and key in known and known[key][0]):
             refused.add(key)
             return False
         known[key] = (bars, m)

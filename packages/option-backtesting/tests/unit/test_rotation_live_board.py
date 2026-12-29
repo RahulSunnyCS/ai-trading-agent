@@ -334,6 +334,26 @@ def test_a_held_contract_refused_twice_is_still_read(monkeypatch):
     assert snap["books"][0]["picks"][0]["state"] == "open" and snap["as_of"] == "10:01"
 
 
+def test_an_empty_answer_never_swaps_a_held_strike(monkeypatch):
+    """Without the held 23700CE's bars the engine would sell 23750CE, and keep it all day."""
+    monkeypatch.setattr(lb.time, "sleep", lambda s: None)
+    memory = lb.Memory()
+    snap = refresh_once(PricedClient(40), picks=premium_books(), memory=memory)
+
+    class Empty(PricedClient):
+        def bars(self, exchange, token, day):
+            answer = super().bars(exchange, token, day)
+            return {} if token == "23700CE" else answer
+
+    with pytest.raises(lb.NotRead):
+        refresh_once(Empty(45), minute=45, picks=premium_books(), memory=memory, previous=snap)
+    snap = refresh_once(
+        PricedClient(50), minute=50, picks=premium_books(), memory=memory, previous=snap
+    )
+    legs = {(x["strike"], x["option_type"]) for x in snap["books"][0]["picks"][0]["legs"]}
+    assert legs == {(23700, "CE"), (23500, "PE")}
+
+
 def test_a_new_day_starts_with_nothing_remembered():
     memory = lb.Memory(DAY, {"NIFTY": {}}, {"A": {1}}, 1.2)
     assert memory.for_day(DAY).held == {"A": {1}}
