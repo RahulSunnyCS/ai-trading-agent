@@ -121,7 +121,9 @@ const SHEET_LABELS: Record<string, readonly string[]> = { finvasia: ['Finvasia',
 /** Is this line of the broker sheet `broker`'s row ("<label> - <account holder>")? */
 export function isBrokerRow(line: string, broker: string): boolean {
   const labels = SHEET_LABELS[broker] ?? [BROKER_LABELS[broker] ?? broker];
-  return labels.some((l) => line.startsWith(`${l} - `));
+  // no " - <holder>" when the account has no alias (shoonya.algotest.in's My Brokers, 2026-12-30)
+  const first = (line.split('\n')[0] ?? '').trim();
+  return labels.some((l) => first === l || first.startsWith(`${l} - `));
 }
 
 export interface BrokerSheetCheck {
@@ -270,6 +272,28 @@ export function brokerRefusal(live: LiveState): string | null {
   if (live.brokersLoggedIn < 1)
     return `no broker logged in on AlgoTest (Broker Login ${live.brokersLoggedIn}/${live.brokersTotal})`;
   return null;
+}
+
+/**
+ * The broker count from `GET /brokers`, for a site whose /live has no "Broker Login n/m"
+ * (shoonya.algotest.in, 2026-12-30): a broker is logged in while its `logged_until` (UTC, written
+ * without a zone) is ahead. An answer with no broker in it stays unread, so it is still refused.
+ */
+export function withBrokersAnswer(live: LiveState, json: unknown, now = new Date()): LiveState {
+  if (live.brokersLoggedIn !== null && live.brokersTotal) return live;
+  const list = (json as { brokers?: unknown } | null)?.brokers;
+  if (!Array.isArray(list)) return live;
+  const linked = (list as Array<Record<string, unknown>>).filter((b) => b?.deleted !== true);
+  if (!linked.length) return live;
+  const until = (b: Record<string, unknown>) =>
+    typeof b.logged_until === 'string'
+      ? Date.parse(b.logged_until.replace(/(Z|[+-]\d\d:?\d\d)?$/, (z) => z || 'Z'))
+      : Number.NaN;
+  return {
+    ...live,
+    brokersLoggedIn: linked.filter((b) => until(b) > now.getTime()).length,
+    brokersTotal: linked.length,
+  };
 }
 
 /** "Broker Login n/m", also split over lines or spaced ("Broker Login\n2 / 2"). */

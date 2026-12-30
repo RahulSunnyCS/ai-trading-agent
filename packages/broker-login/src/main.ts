@@ -22,8 +22,8 @@ import {
   isRetryable,
 } from './brokers/types.js';
 import { type Config, loadConfig, readTelegramConfig } from './config.js';
-import { parseLive } from './deploy-plan.js';
 import { ARTIFACTS_DIR, describe, dumpHtml, safeScreenshot } from './diagnose.js';
+import { readLiveWithBrokers } from './live-brokers.js';
 import { openLive } from './live-ready.js';
 import { formatReport } from './notify.js';
 import { installOverlayHandlers } from './overlays.js';
@@ -37,7 +37,7 @@ import {
   istMinutesNow,
   quantiplyOrder,
 } from './run-plan.js';
-import { brokerPage, livePage } from './selectors.js';
+import { brokerPage } from './selectors.js';
 import { istToday } from './strategy-plan.js';
 import { waitForNextWindow } from './totp.js';
 
@@ -180,11 +180,10 @@ const shoonyaMoved = () => onShoonyaSite({ day: istToday() });
 const mainSiteBrokers = (config: Config): Broker[] =>
   askedBrokers(config).filter((b) => !(b.key === 'finvasia' && shoonyaMoved()));
 
-/** /live's "Broker Login n/m" on Shoonya's site: is its one broker logged in? null = not shown. */
+/** Shoonya's site (`GET /brokers`; its /live shows no count): is its broker logged in? null = unread. */
 async function shoonyaBrokerLoggedIn(page: Page): Promise<boolean | null> {
   await openLive(page, `${SHOONYA_SITE.url}/live`);
-  await livePage.brokerCountLoaded(page, 20_000).catch(() => undefined);
-  const live = parseLive(await page.evaluate(() => document.body.innerText));
+  const live = await readLiveWithBrokers(page, SHOONYA_SITE);
   if (live.brokersLoggedIn === null || live.brokersTotal === 0) return null;
   return live.brokersLoggedIn > 0;
 }

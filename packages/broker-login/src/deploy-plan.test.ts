@@ -16,6 +16,7 @@ import {
   repeating,
   secondsUntil,
   stillDeployed,
+  withBrokersAnswer,
 } from './deploy-plan.js';
 
 // /live's innerText on 2026-10-19 09:18 IST (trimmed), one strategy deployed by hand.
@@ -541,4 +542,30 @@ test('morningPicks leaves the add-on out when the settings turned it off after t
   const on = morningPicks(entries, true);
   assert.equal(on.kept.length, 3);
   assert.deepEqual(on.leftOut, []);
+});
+
+test("Shoonya's site: no count on /live, so the login is read from GET /brokers", () => {
+  const live = parseLive(PAGE_NOV.replace('Broker Login 0/2', ''));
+  assert.equal(live.brokersLoggedIn, null);
+  const now = new Date('2026-12-30T03:28:00Z');
+  const answer = (until: unknown, extra = {}) => ({
+    brokers: [{ broker: 'Broker.ShoonyaPartner', logged_until: until, ...extra }],
+  });
+  // UTC without a zone: 10:15 is 15:45 IST
+  const read = withBrokersAnswer(live, answer('2026-12-30T10:15:00.000'), now);
+  assert.deepEqual([read.brokersLoggedIn, read.brokersTotal], [1, 1]);
+  assert.equal(brokerRefusal(read), null);
+  for (const until of ['2026-12-29T10:15:00.000', '2026-12-30T03:27:00.000', null, 'soon'])
+    assert.match(
+      brokerRefusal(withBrokersAnswer(live, answer(until), now)) ?? '',
+      /no broker logged in/,
+      String(until),
+    );
+  // nothing usable in the answer: still unread, still refused
+  const gone = answer('2026-12-30T10:15:00.000', { deleted: true });
+  for (const bad of [null, {}, { brokers: [] }, gone])
+    assert.match(brokerRefusal(withBrokersAnswer(live, bad, now)) ?? '', /could not read/);
+  // a count the page did show is never replaced
+  const shown = parseLive(PAGE_NOV);
+  assert.equal(withBrokersAnswer(shown, answer('2026-12-30T10:15:00.000'), now), shown);
 });
