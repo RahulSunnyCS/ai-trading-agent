@@ -73,3 +73,4 @@ money for H goes in after the recovery has already happened, at a higher price t
 
 - 2026-12-30 — created and pre-registered; the owner asked for the test in chat ("test both ideas on my live mix", then added the deposit idea).
 - 2026-12-30 — run at `1e6ccb3f` and judged on the committed rule: all three arms **killed**. The live strategy is unchanged.
+- 2026-12-31 — review fix: the worst-fall figure left out each deposit's buying fee. Re-run with it counted: wealth figures identical, falls move by at most 0.2 points, no rounded figure above and no verdict changes.
