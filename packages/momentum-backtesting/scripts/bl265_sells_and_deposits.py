@@ -485,14 +485,14 @@ def plan(rule: str, nav: np.ndarray, cash: np.ndarray, *, lag: int = 1, idle_ear
     index, twr, shares, wait, longest, buys = 1.0, [1.0], [], 0, 0, 0
     for t in range(len(nav) - 1):
         waiting += DEPOSIT
+        before = units * nav[t] + waiting  # before the buying fee, so the fall includes it
         if signal(rule, nav, t - lag):
             units += waiting * (1 - BUY_COST) / nav[t]
             waiting, wait, buys = 0.0, 0, buys + 1
         else:
             wait += 1
             longest = max(longest, wait)
-        before = units * nav[t] + waiting
-        shares.append(waiting / before)
+        shares.append(waiting / (units * nav[t] + waiting))
         if idle_earns:
             waiting *= cash[t + 1] / cash[t]
         index *= (units * nav[t + 1] + waiting) / before
@@ -511,10 +511,11 @@ def matched(nav: np.ndarray, cash: np.ndarray, share: float) -> dict:
     """D with a constant `share` of the money kept in the liquid fund."""
     wealth, index, twr = 0.0, 1.0, [1.0]
     for t in range(len(nav) - 1):
+        before = wealth + DEPOSIT
         wealth += DEPOSIT * (1 - BUY_COST * (1 - share))
         r = (1 - share) * nav[t + 1] / nav[t] + share * cash[t + 1] / cash[t]
         wealth *= r
-        index *= r
+        index *= wealth / before
         twr.append(index)
     curve = np.array(twr)
     return {"wealth": wealth, "fall": float((curve / np.maximum.accumulate(curve) - 1).min())}
