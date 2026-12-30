@@ -7,8 +7,8 @@ import { ALGOTEST_API, csrfToken } from './strategy-delete.js';
 
 /**
  * The open /live page with its broker count. algotest.in shows "Broker Login n/m" after the rows;
- * Shoonya's site shows none, so there it is read from `GET /brokers` (only `logged_until` and
- * `deleted`, never the entry's keys). Unread stays null, which every caller refuses.
+ * Shoonya's site shows none, so there it is read from `GET /brokers` (only `broker`,
+ * `logged_until` and `deleted`, never the entry's keys). Unread stays null, which every caller refuses.
  */
 export async function readLiveWithBrokers(page: Page, site: Site): Promise<LiveState> {
   const main = site.key === MAIN_SITE.key;
@@ -22,7 +22,7 @@ export async function readLiveWithBrokers(page: Page, site: Site): Promise<LiveS
       timeout: 20_000,
     });
     if (!response.ok()) throw new Error(`answered ${response.status()}`);
-    return withBrokersAnswer(live, await response.json());
+    return withBrokersAnswer(live, await response.json(), Object.values(site.brokerId));
   } catch (error) {
     console.log(`  ${site.name}: AlgoTest /brokers not read (${describe(error)})`);
     return live;

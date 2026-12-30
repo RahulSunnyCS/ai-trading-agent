@@ -191,7 +191,7 @@ async function shoonyaBrokerLoggedIn(page: Page): Promise<boolean | null> {
 /**
  * The day's Shoonya login on shoonya.algotest.in (2026-12-28). Signing in there is itself a Shoonya
  * login, so it is made afresh every morning (a run in market hours uses the kept session while it
- * still works); /live then says whether the broker is ready to trade.
+ * still works); AlgoTest's broker list then says whether the broker is ready to trade.
  * If not, its own Login button is used, as on algotest.in. Never throws: its own report line.
  */
 async function runShoonyaSite(browser: Browser, config: Config): Promise<BrokerResult> {

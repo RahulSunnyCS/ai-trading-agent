@@ -548,24 +548,51 @@ test("Shoonya's site: no count on /live, so the login is read from GET /brokers"
   const live = parseLive(PAGE_NOV.replace('Broker Login 0/2', ''));
   assert.equal(live.brokersLoggedIn, null);
   const now = new Date('2026-12-30T03:28:00Z');
+  const ids = ['Broker.ShoonyaPartner'];
   const answer = (until: unknown, extra = {}) => ({
     brokers: [{ broker: 'Broker.ShoonyaPartner', logged_until: until, ...extra }],
   });
   // UTC without a zone: 10:15 is 15:45 IST
-  const read = withBrokersAnswer(live, answer('2026-12-30T10:15:00.000'), now);
+  const read = withBrokersAnswer(live, answer('2026-12-30T10:15:00.000'), ids, now);
   assert.deepEqual([read.brokersLoggedIn, read.brokersTotal], [1, 1]);
   assert.equal(brokerRefusal(read), null);
   for (const until of ['2026-12-29T10:15:00.000', '2026-12-30T03:27:00.000', null, 'soon'])
     assert.match(
-      brokerRefusal(withBrokersAnswer(live, answer(until), now)) ?? '',
+      brokerRefusal(withBrokersAnswer(live, answer(until), ids, now)) ?? '',
       /no broker logged in/,
       String(until),
     );
   // nothing usable in the answer: still unread, still refused
   const gone = answer('2026-12-30T10:15:00.000', { deleted: true });
   for (const bad of [null, {}, { brokers: [] }, gone])
-    assert.match(brokerRefusal(withBrokersAnswer(live, bad, now)) ?? '', /could not read/);
+    assert.match(brokerRefusal(withBrokersAnswer(live, bad, ids, now)) ?? '', /could not read/);
+  // another broker's login says nothing about Shoonya's
+  const other = { broker: 'Broker.AngelOne', logged_until: '2026-12-30T10:15:00.000' };
+  const out = { broker: 'Broker.ShoonyaPartner', logged_until: '2026-12-29T10:15:00.000' };
+  const both = withBrokersAnswer(live, { brokers: [out, other] }, ids, now);
+  assert.match(brokerRefusal(both) ?? '', /no broker logged in/);
+  assert.match(
+    brokerRefusal(withBrokersAnswer(live, { brokers: [other] }, ids, now)) ?? '',
+    /could not read/,
+  );
   // a count the page did show is never replaced
   const shown = parseLive(PAGE_NOV);
-  assert.equal(withBrokersAnswer(shown, answer('2026-12-30T10:15:00.000'), now), shown);
+  assert.equal(withBrokersAnswer(shown, answer('2026-12-30T10:15:00.000'), ids, now), shown);
+});
+
+test("the broker sheet: a bare row never takes the next broker's badge", () => {
+  const sheet = (...lines: string[]) =>
+    checkBrokerSheet(['Select Broker for T1', ...lines, 'Cancel', 'Activate'].join('\n'), [
+      'finvasia',
+    ]);
+  assert.deepEqual(sheet('Shoonya', 'LOGGED IN'), { missing: [], notLoggedIn: [] });
+  assert.deepEqual(sheet('Shoonya -', 'LOGGED IN'), { missing: [], notLoggedIn: [] });
+  for (const next of ['Angel One', 'Angel One - SOMEONE', 'Zerodha'])
+    for (const badge of ['LOGIN', 'LOGGED OUT'])
+      assert.deepEqual(
+        sheet('Shoonya', badge, next, 'LOGGED IN').notLoggedIn,
+        ['Finvasia'],
+        `${badge} ${next}`,
+      );
+  assert.deepEqual(sheet('Shoonya', 'Angel One', 'LOGGED IN').notLoggedIn, ['Finvasia']);
 });

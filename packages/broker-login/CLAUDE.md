@@ -303,7 +303,7 @@ set the GitHub repository variable of the same name too, or the backup login kee
   click behind it close it with its own X. Still unseen: the broker sheet ("Shoonya - ", "Finvasia - " or the bare
   "Shoonya" accepted) and how long a session lasts.
 - Its /live shows no "Broker Login n/m" (2026-12-30: that morning's activation was refused over it). The deployer and the
-  morning login read the login from `GET /brokers` there (`src/live-brokers.ts`: `logged_until`, UTC, ahead of now);
+  morning login read the login from `GET /brokers` there (`src/live-brokers.ts`: `logged_until`, UTC, ahead of now; only the site's own `brokerId`);
   an answer that cannot be read is still refused.
 
 ## AlgoTest daily book stop (2026-11-27)
