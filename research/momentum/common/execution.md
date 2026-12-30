@@ -1,6 +1,6 @@
 # Momentum: signal delay, fill time, tracking and premium warning
 
-**Status:** Tested · **Last updated:** 2026-11-27
+**Status:** Tested · **Last updated:** 2026-12-30
 
 ## What it is
 
@@ -38,6 +38,8 @@ When a signal is traded, at what price, and what the P&L is measured on.
 | [BL-176](../../../backlog/BL-176-momentum-search-on-f6-ranking.md) Stage 1 | `fill`: next Friday close (delay 1), Monday open, Monday close (new) | Broad, 2017-01 to 2026-10, F6 ranking, Stage 1 (one sampled Friday, ₹50k sleeve; 20,000 runs per arm A tag set, 10,000 B, 4,000 C1) | Descriptive, **surprise**: Monday fills lose on return as well as fall (expected: more return, deeper fall) | Median lower-bound excess, curated A: Friday −8.6, Monday open −10.2, Monday close −10.3; worst fall −44.5 / −48.2 / −48.7%; medium basket 19% / 10% / 10%; the same order in every arm. Finalist ensembles: Monday open −0.85 (curated) and −0.34 (extended) CAGR points, verdict unchanged. `search_spaces/bl176_stage1_axes.csv` |
 | [BL-246](../../../backlog/BL-246-momentum-trade-day-recheck.md) | re-check last Friday's buys and sells before trading them (`signal_delay` 1 kept): on Thursday's close (judged) or Friday's (report only); sell past the exit rank, cancel such buys, keep recovered sells | the headline's four Broad sleeves, all Fridays and as followed, 28 rolling 3-year windows, 2017-01 to 2026-11 | **Killed** | Thursday: median CAGR -0.11 pts (as followed -1.67), better in 46% of windows, drawdown 0.7 pts shallower. Cancelled buys went on to do as well as their replacements. `bl246_criteria.json` (on branch `research/bl246-trade-day-recheck`), `bl246_result.json` (on branch `research/bl246-trade-day-recheck`) |
 
+| [BL-265](../../../backlog/BL-265-momentum-earlier-sells.md) arm E | sell what drops out at Monday's open after the signal, buy the replacement at the usual Friday (delay 1) | the headline's four Broad sleeves, 28 rolling 3-year windows, 2017-01 to 2026-12 | **Killed** | Median CAGR -1.4 pts, better in 4% of windows; drawdown 2.2 pts shallower; after tax -1.2. Names sold early rose 0.35% more by the usual sale. [`bl265_result.json`](../../../packages/momentum-backtesting/search_spaces/bl265_result.json) |
+
 ## What we know
 
 - On ETFs, trading at the Friday close the ranking used is right; waiting a week or buying at
@@ -68,6 +70,9 @@ When a signal is traded, at what price, and what the P&L is measured on.
 - Keeping the one-week delay but re-checking the stale picks on Thursday's data adds nothing to the
   headline (BL-246): a stock that slipped past the exit rank during the week did about as well
   afterwards as the one that replaced it.
+
+- Splitting the sale from the purchase does not help the headline (BL-265): the early sale misses a small
+  further rise and leaves about 7% of the book idle.
 
 ## Not yet tested
 

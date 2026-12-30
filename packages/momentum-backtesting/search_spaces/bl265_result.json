@@ -1,0 +1,368 @@
+{
+ "criteria": "bl265_criteria.json",
+ "period": [
+  "2017-01-01",
+  "2026-12-18"
+ ],
+ "code": "1e6ccb3fcfc58b1564ed1ab9000c1ab274bd8125",
+ "data_versions": [
+  "d1e0717966e095c636cf58d69663d8bb472ae34b"
+ ],
+ "validation": [
+  {
+   "direct_call_full": true,
+   "direct_call_window": true,
+   "early_at_friday_close": true,
+   "early_sales_made": 602,
+   "loose_hook_is_W": true
+  },
+  {
+   "direct_call_full": true,
+   "direct_call_window": true,
+   "early_at_friday_close": true,
+   "early_sales_made": 416,
+   "loose_hook_is_W": true
+  },
+  {
+   "direct_call_full": true,
+   "direct_call_window": true,
+   "early_at_friday_close": true,
+   "early_sales_made": 501,
+   "loose_hook_is_W": true
+  },
+  {
+   "direct_call_full": true,
+   "direct_call_window": true,
+   "early_at_friday_close": true,
+   "early_sales_made": 454,
+   "loose_hook_is_W": true
+  }
+ ],
+ "books": {
+  "all_fridays": {
+   "full": {
+    "A": {
+     "CAGR": 0.3132457896438927,
+     "Sharpe": 1.0630950311805816,
+     "max drawdown": -0.2845412889322013,
+     "CAGR after tax": 0.2536958991963474
+    },
+    "E": {
+     "CAGR": 0.29958371153325536,
+     "Sharpe": 1.0701951387303357,
+     "max drawdown": -0.26079167134921477,
+     "CAGR after tax": 0.242118801632752
+    },
+    "W": {
+     "CAGR": 0.29030251609863833,
+     "Sharpe": 1.0782893616825695,
+     "max drawdown": -0.26288244691529794,
+     "CAGR after tax": 0.2339392201694357
+    },
+    "L": {
+     "CAGR": 0.3069499342952011,
+     "Sharpe": 1.0582219911776207,
+     "max drawdown": -0.27222754128509197,
+     "CAGR after tax": 0.24835255932065747
+    },
+    "WM": {
+     "CAGR": 0.2651755153626649,
+     "Sharpe": 1.0422294260125895,
+     "max drawdown": -0.2584440100253722,
+     "CAGR after tax": 0.21337909983727066
+    }
+   },
+   "windows": {
+    "A": {
+     "windows": 28,
+     "median CAGR": 0.3965072838,
+     "median Sharpe": 1.3214301302,
+     "median MaxDD": -0.2666348276,
+     "CAGR win share": 0.0,
+     "Sharpe win share": 0.0,
+     "MaxDD win share": 0.0,
+     "median dCAGR": 0.0,
+     "worst dCAGR": 0.0,
+     "median dSharpe": 0.0,
+     "median dMaxDD": 0.0,
+     "wins most": false
+    },
+    "E": {
+     "windows": 28,
+     "median CAGR": 0.3792860814,
+     "median Sharpe": 1.3328594749,
+     "median MaxDD": -0.2599060265,
+     "CAGR win share": 0.0357142857,
+     "Sharpe win share": 0.6428571429,
+     "MaxDD win share": 1.0,
+     "median dCAGR": -0.0138408971,
+     "worst dCAGR": -0.0323459388,
+     "median dSharpe": 0.0223854303,
+     "median dMaxDD": 0.0221820273,
+     "wins most": false
+    },
+    "W": {
+     "windows": 28,
+     "median CAGR": 0.3666921983,
+     "median Sharpe": 1.3355676702,
+     "median MaxDD": -0.2275580211,
+     "CAGR win share": 0.1428571429,
+     "Sharpe win share": 0.4285714286,
+     "MaxDD win share": 0.9642857143,
+     "median dCAGR": -0.0295900207,
+     "worst dCAGR": -0.0718515153,
+     "median dSharpe": -0.0085022773,
+     "median dMaxDD": 0.0478516066,
+     "wins most": false
+    },
+    "L": {
+     "windows": 28,
+     "median CAGR": 0.3882305608,
+     "median Sharpe": 1.3173453457,
+     "median MaxDD": -0.2623156189,
+     "CAGR win share": 0.2142857143,
+     "Sharpe win share": 0.6428571429,
+     "MaxDD win share": 0.9642857143,
+     "median dCAGR": -0.0045001957,
+     "worst dCAGR": -0.017455226,
+     "median dSharpe": 0.00930696,
+     "median dMaxDD": 0.0121134374,
+     "wins most": false
+    },
+    "WM": {
+     "windows": 28,
+     "median CAGR": 0.3366212415,
+     "median Sharpe": 1.3449873675,
+     "median MaxDD": -0.2124825196,
+     "CAGR win share": 0.0,
+     "Sharpe win share": 0.5,
+     "MaxDD win share": 1.0,
+     "median dCAGR": -0.0642889394,
+     "worst dCAGR": -0.1125811506,
+     "median dSharpe": -0.0011695031,
+     "median dMaxDD": 0.0671624219,
+     "wins most": false
+    }
+   }
+  },
+  "as_followed": {
+   "full": {
+    "A": {
+     "CAGR": 0.3106180188696517,
+     "Sharpe": 1.04057141380868,
+     "max drawdown": -0.29030684487320446,
+     "CAGR after tax": 0.25306935089753213
+    },
+    "E": {
+     "CAGR": 0.29871290349089685,
+     "Sharpe": 1.051314338549723,
+     "max drawdown": -0.2645764152790975,
+     "CAGR after tax": 0.2416046133707821
+    },
+    "W": {
+     "CAGR": 0.29437252838622974,
+     "Sharpe": 1.0848106425866102,
+     "max drawdown": -0.26262254925319795,
+     "CAGR after tax": 0.23802801286257114
+    },
+    "L": {
+     "CAGR": 0.31452603437730886,
+     "Sharpe": 1.0713415782821603,
+     "max drawdown": -0.28019349492230805,
+     "CAGR after tax": 0.254699579464007
+    },
+    "WM": {
+     "CAGR": 0.26944040563394855,
+     "Sharpe": 1.053190153224554,
+     "max drawdown": -0.2585334276410708,
+     "CAGR after tax": 0.2171602438458622
+    }
+   },
+   "windows": {
+    "A": {
+     "windows": 28,
+     "median CAGR": 0.3856517864,
+     "median Sharpe": 1.2583262745,
+     "median MaxDD": -0.2615330744,
+     "CAGR win share": 0.0,
+     "Sharpe win share": 0.0,
+     "MaxDD win share": 0.0,
+     "median dCAGR": 0.0,
+     "worst dCAGR": 0.0,
+     "median dSharpe": 0.0,
+     "median dMaxDD": 0.0,
+     "wins most": false
+    },
+    "E": {
+     "windows": 28,
+     "median CAGR": 0.3642089652,
+     "median Sharpe": 1.2921563704,
+     "median MaxDD": -0.2569349968,
+     "CAGR win share": 0.2857142857,
+     "Sharpe win share": 0.5357142857,
+     "MaxDD win share": 1.0,
+     "median dCAGR": -0.0079079226,
+     "worst dCAGR": -0.0459935232,
+     "median dSharpe": 0.0090181247,
+     "median dMaxDD": 0.0148732125,
+     "wins most": false
+    },
+    "W": {
+     "windows": 28,
+     "median CAGR": 0.3585836876,
+     "median Sharpe": 1.3055027968,
+     "median MaxDD": -0.2316222399,
+     "CAGR win share": 0.2857142857,
+     "Sharpe win share": 0.6071428571,
+     "MaxDD win share": 0.75,
+     "median dCAGR": -0.0204507608,
+     "worst dCAGR": -0.0757601881,
+     "median dSharpe": 0.0377424506,
+     "median dMaxDD": 0.0588466659,
+     "wins most": false
+    },
+    "L": {
+     "windows": 28,
+     "median CAGR": 0.3885465639,
+     "median Sharpe": 1.2778092705,
+     "median MaxDD": -0.2597926204,
+     "CAGR win share": 0.6428571429,
+     "Sharpe win share": 0.6785714286,
+     "MaxDD win share": 1.0,
+     "median dCAGR": 0.0052048505,
+     "worst dCAGR": -0.0168980463,
+     "median dSharpe": 0.0465750918,
+     "median dMaxDD": 0.0126733195,
+     "wins most": true
+    },
+    "WM": {
+     "windows": 28,
+     "median CAGR": 0.3402298376,
+     "median Sharpe": 1.3502419449,
+     "median MaxDD": -0.2111793248,
+     "CAGR win share": 0.0357142857,
+     "Sharpe win share": 0.6071428571,
+     "MaxDD win share": 0.9642857143,
+     "median dCAGR": -0.0448526113,
+     "worst dCAGR": -0.1219753876,
+     "median dSharpe": 0.0356612178,
+     "median dMaxDD": 0.0777518287,
+     "wins most": false
+    }
+   }
+  }
+ },
+ "judged": {
+  "E": {
+   "windows": 28,
+   "cagr_win_share": 0.03571428571428571,
+   "sharpe_win_share": 0.6428571428571429,
+   "median_cagr_diff": -0.013840897090335758,
+   "median_drawdown_diff": 0.022182027262743265,
+   "worst_drawdown_diff": 0.008675393593204794,
+   "after_tax_cagr_diff": -0.011577097563595373,
+   "as_followed_cagr_diff": -0.011905115378754827,
+   "return_branch": false,
+   "risk_branch": false,
+   "verdict": "kill"
+  },
+  "W": {
+   "windows": 28,
+   "cagr_win_share": 0.14285714285714285,
+   "sharpe_win_share": 0.42857142857142855,
+   "median_cagr_diff": -0.029590020668372463,
+   "median_drawdown_diff": 0.04785160657990739,
+   "worst_drawdown_diff": 0.009056551160364856,
+   "after_tax_cagr_diff": -0.019756679026911694,
+   "as_followed_cagr_diff": -0.016245490483421943,
+   "return_branch": false,
+   "risk_branch": false,
+   "verdict": "kill"
+  },
+  "L": {
+   "windows": 28,
+   "cagr_win_share": 0.21428571428571427,
+   "sharpe_win_share": 0.6428571428571429,
+   "median_cagr_diff": -0.00450019565082016,
+   "median_drawdown_diff": 0.012113437382895442,
+   "worst_drawdown_diff": 0.007583851546571818,
+   "after_tax_cagr_diff": -0.005343339875689912,
+   "as_followed_cagr_diff": 0.003908015507657181,
+   "return_branch": false,
+   "risk_branch": false,
+   "verdict": "kill"
+  }
+ },
+ "activity": {
+  "A": {
+   "idle_share": 0.0,
+   "idle_cash_upper_bound_cagr": 0.0,
+   "early_or_offweek_sells": 0,
+   "per_rebalance": 0.0
+  },
+  "E": {
+   "idle_share": 0.0728364862928338,
+   "idle_cash_upper_bound_cagr": 0.004457747407546206,
+   "early_or_offweek_sells": 6916,
+   "per_rebalance": 3.33140655105973,
+   "return to usual sale": {
+    "n": 6916,
+    "mean": 0.0035439828810450618,
+    "median": -0.0001757500259512157
+   }
+  },
+  "W": {
+   "idle_share": 0.13365461291744993,
+   "idle_cash_upper_bound_cagr": 0.008179945719017655,
+   "early_or_offweek_sells": 6349,
+   "per_rebalance": 3.0582851637764934,
+   "return 1w": {
+    "n": 6349,
+    "mean": 0.004286582253210239,
+    "median": 0.0015516292106712015
+   },
+   "return 4w": {
+    "n": 6318,
+    "mean": 0.02026516220079766,
+    "median": 0.011182108626198062
+   }
+  },
+  "L": {
+   "idle_share": 0.02468968596150719,
+   "idle_cash_upper_bound_cagr": 0.0015110611341896537,
+   "early_or_offweek_sells": 1272,
+   "per_rebalance": 0.6127167630057804,
+   "return 1w": {
+    "n": 1272,
+    "mean": 0.0035260575206505535,
+    "median": 0.0011970558809455412
+   },
+   "return 4w": {
+    "n": 1269,
+    "mean": 0.022260649690837173,
+    "median": 0.00963236115767141
+   }
+  },
+  "WM": {
+   "idle_share": 0.21496131097491503,
+   "idle_cash_upper_bound_cagr": 0.013156088047254419,
+   "early_or_offweek_sells": 7904,
+   "per_rebalance": 3.8073217726396917,
+   "return to usual sale": {
+    "n": 7820,
+    "mean": 0.005993338790900815,
+    "median": 0.002393952120957721
+   },
+   "return 1w": {
+    "n": 84,
+    "mean": -0.02397956756242809,
+    "median": -0.010194624652456019
+   },
+   "return 4w": {
+    "n": 84,
+    "mean": 0.02430081526610969,
+    "median": 0.015631542219120886
+   }
+  }
+ }
+}

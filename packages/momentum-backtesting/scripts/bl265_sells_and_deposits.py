@@ -460,7 +460,7 @@ def report(out: Path) -> None:
     (SPACES / "bl265_result.json").write_text(json.dumps(result, indent=1) + "\n")
 
 
-# --- BL-266: when to add the weekly money -----------------------------------------------------------
+# --- BL-266: when to add the weekly money ---------------------------------------------------------
 
 DEPOSIT = 10_000.0
 BUY_COST = engine.STT_RATE + engine.STAMP_DUTY_BUY_RATE + engine.EXCHANGE_FEES_RATE + 15 / 10_000
@@ -480,7 +480,7 @@ def signal(rule: str, nav: np.ndarray, seen: int) -> bool:
 
 
 def plan(rule: str, nav: np.ndarray, cash: np.ndarray, *, lag: int = 1, idle_earns: bool = True):
-    """Rs 10,000 arrives every week but the last. Final wealth, worst fall, average waiting share."""
+    """Rs 10,000 arrives every week but the last. Final wealth, worst fall, waiting share."""
     units = waiting = 0.0
     index, twr, shares, wait, longest, buys = 1.0, [1.0], [], 0, 0, 0
     for t in range(len(nav) - 1):
@@ -558,7 +558,8 @@ def deposits(out: Path) -> None:
         tables[label] = rows
         result[label] = {"full": json.loads(full.to_json(orient="index")), "windows": rows}
         print(
-            f"\n== {label}\n{full.round(3).to_string()}\n{pd.DataFrame(rows).T.round(4).to_string()}"
+            f"\n== {label}\n{full.round(3).to_string()}\n"
+            f"{pd.DataFrame(rows).T.round(4).to_string()}"
         )
 
     def nifty_curve(key):

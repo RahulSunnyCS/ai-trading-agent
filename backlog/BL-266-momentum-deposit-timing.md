@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Priority** | P1 — it decides when new real money goes in |
-| **Status** | In progress |
+| **Status** | Done: killed |
 | **Type** | research |
 | **Area** | momentum |
 | **Created** | 2026-12-30 |
@@ -43,6 +43,28 @@ Full rule: [`bl266_criteria.json`](../packages/momentum-backtesting/search_space
 - **Deliverables:** `search_spaces/bl266_result.json`, the Result below, the findings page.
 - **Done when:** the validations pass and the verdict is recorded.
 
+## Result (2026-12-30): killed, all three
+
+Numbers: [`bl266_result.json`](../packages/momentum-backtesting/search_spaces/bl266_result.json). ₹10,000 a week, waiting money in the liquid fund.
+Median over 28 rolling 3-year plans, all-Fridays book, against adding the money every week:
+
+| Rule | Final wealth | Plans that ended richer | Worst fall | Average share waiting | Beats holding the same share in cash |
+|---|---|---|---|---|---|
+| H, only at an all-time high | -5.7% | 0% | 0.9 pts shallower | 13% | 50% of plans |
+| P2, last 2 weeks positive | -0.3% | 18% | 0.5 pts shallower | 4% | 86% |
+| P3, last 3 weeks positive | -0.6% | 25% | 0.2 pts shallower | 4% | 89% |
+| DIP, only 5%+ below the high (report only) | -3.6% | 14% | 0.6 pts shallower | 18% | 75% |
+
+Full period (519 deposits, ₹51.9 lakh in): every week ₹2.96 crore; H ₹2.72 crore (-8.0%), with a longest
+wait of 108 weeks; P2 -0.4%; P3 -0.7%. As followed: H -9.0%, P2 -0.4%, P3 -0.6%. Deciding on the same
+Friday, or waiting money earning nothing, changes no verdict.
+
+On Nifty 50, which nobody selected, H also ends lower (-2.5% median, 4% of plans richer) and does worse
+than plain cash holding. DIP is slightly ahead there (+0.3%, 64% of plans); descriptive only.
+
+**Why.** The book did well after highs (12.1% over the next 13 weeks against 6.0% otherwise), but the
+money for H goes in after the recovery has already happened, at a higher price than it could have had.
+
 ## Risks
 
 - The headline's past return is in-sample, so differences are read pair by pair, never as forecasts.
@@ -50,3 +72,4 @@ Full rule: [`bl266_criteria.json`](../packages/momentum-backtesting/search_space
 ## Log
 
 - 2026-12-30 — created and pre-registered; the owner asked for the test in chat ("test both ideas on my live mix", then added the deposit idea).
+- 2026-12-30 — run at `1e6ccb3f` and judged on the committed rule: all three arms **killed**. The live strategy is unchanged.
