@@ -9,9 +9,10 @@ import { allBuiltins } from './builtins.js';
 import { planChain, renderPlan } from './chain-plan.js';
 import { jobEnv } from './env.js';
 import { writeHeartbeat } from './heartbeat.js';
-import { History, pidAlive } from './history.js';
+import { History } from './history.js';
 import { JOBS, findJob } from './jobs.js';
 import { skippedToday, startLoop } from './loop.js';
+import { lockHolder } from './process.js';
 import { type RunContext, type RunOptions, runJob } from './runner.js';
 import { formatIst, istAt, istDay, nextDue } from './schedule.js';
 import { startStopListener } from './stop-button.js';
@@ -221,14 +222,10 @@ async function runNow(id: string | undefined, allFlags: string[]): Promise<numbe
 function claimInstance(): boolean {
   mkdirSync(stateDir(), { recursive: true });
   const lock = join(stateDir(), 'scheduler.pid');
-  try {
-    const other = Number(readFileSync(lock, 'utf8'));
-    if (other && other !== process.pid && pidAlive(other)) {
-      console.error(`another scheduler is already running (pid ${other}); exiting`);
-      return false;
-    }
-  } catch {
-    // No lock file yet.
+  const other = lockHolder(lock);
+  if (other !== null) {
+    console.error(`another scheduler is already running (pid ${other}); exiting`);
+    return false;
   }
   writeFileSync(lock, String(process.pid));
   return true;

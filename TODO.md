@@ -1011,3 +1011,13 @@ Friday before, and sent on the order day's morning by 10:00, or what went wrong.
 | 3.51.4 | Repair 7-11 and 21-24 Dec prices in the live database, re-plan the week of 25 Dec, restart the scheduler and the Momentum API | claude | Done 2026-12-25: 746-748 stocks a day (eight names Angel One does not list stay missing), orders for 25 Dec made again, 1 Jan planned; backup in `TRADING_DATA_ROOT/backups-manual/2026-12-25-before-price-repair/` |
 | 3.51.5 | The Fyers fallback covers every traded company, not only the Total Market list | claude | Code 2026-12-26: 113 of the 750 most-traded stocks and about 400 of lot 2's had no prices from 28 Sep. Prices since then downloaded to `TRADING_DATA_ROOT/raw/fyers/stocks-daily-backfill-2026-12-26/` and tried on a copy; writing them to the live database waits for the owner's yes |
 | 3.51.6 | Splits while NSE's files are blocked | - | Open. No split or bonus has been recorded since 24 Sep 2026 (same NSE step), so a split reads as a crash: TECHM 30 Nov, CHOICEIN 14 Dec, CONCORDBIO 2 Nov, JSWDULUX 19 Oct, CCAVENUE 12 Oct (consolidation) |
+
+### 3.54 Reused process numbers after a reboot
+
+31 Dec 2026: the Mac restarted at 10:00 and the Claude app got the old scheduler's process number. The new
+scheduler refused to start ("already running") and the live board's cut-off run read as still running.
+
+| # | Task | Owner | State |
+|---|---|---|---|
+| 3.54.1 | A process that started after the lock or the run was written is not its writer (`apps/scheduler/src/process.ts`, `runs.pid_at`) | claude | Built 2026-12-31; live after the merge, a pull and an evening scheduler restart |
+| 3.54.2 | The same check in `packages/broker-login`'s own locks (`login-lock.ts`, `stop-hold.ts`, `quantiply-session.ts`) | - | Open: whether an age limit already covers them is not checked |
