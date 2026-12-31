@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { pgidAlive, pidAlive } from './process.js';
+import { pgidAlive, pidAlive, processStart } from './process.js';
 
 /**
  * Run history in a local SQLite file — not the DuckDB catalog, so recording a
@@ -11,6 +11,9 @@ export type Trigger = 'schedule' | 'catch-up' | 'manual';
 export const INTERRUPTED = -2;
 /** `exit_code` of a slot that was never run (`recordMissed`). */
 export const MISSED = -1;
+
+/** This process's start, stamped on every row it writes (`pid_at`). */
+const OWN_START = processStart(process.pid);
 
 export interface RunRow {
   id: number;
@@ -25,8 +28,9 @@ export interface RunRow {
   /** the scheduler (or `jobs run`) process that wrote the row */
   pid: number | null;
   /**
-   * The machine's own time when `pid` was recorded (never the injectable job clock): a process that
-   * started later only has the same number. null on rows from before 2026-12-31.
+   * When the process `pid` started, as the system reports it (not the job clock, and unmoved by a
+   * later clock correction): one that started later only has the same number. null on rows from
+   * before 2026-12-31.
    */
   pid_at: string | null;
   /**
@@ -371,7 +375,7 @@ export class History {
         scheduledFor?.toISOString() ?? null,
         at.toISOString(),
         process.pid,
-        new Date().toISOString(),
+        (OWN_START ?? new Date()).toISOString(),
         logPath,
       ) as {
       id: number;
@@ -472,7 +476,8 @@ export class History {
 
 /**
  * Is an open run's work still there: its writer, or its step's process group? Both are asked with
- * the time the pid was recorded, so a number another program has since been given does not count (`process.ts`).
+ * the writer's start time, so a number another program has since been given does not count
+ * (`process.ts`).
  */
 export function rowAlive(
   row: Pick<RunRow, 'pid' | 'child_pgid' | 'pid_at'>,

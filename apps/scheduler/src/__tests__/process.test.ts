@@ -38,17 +38,16 @@ describe('who wrote this pid (2026-12-31: a reboot gave the scheduler pid to ano
   });
 
   it('a group from before the last boot is gone; one since then, or an unknown boot, is not', () => {
-    const group =
-      process.platform === 'win32'
-        ? 0
-        : Number(Bun.spawnSync(['ps', '-o', 'pgid=', '-p', String(child.pid)]).stdout.toString());
+    const out = Bun.spawnSync(['ps', '-o', 'pgid=', '-p', String(child.pid)]);
+    const group = Number(out.stdout.toString());
     expect(pgidAlive(group, ago(10), () => ago(5))).toBe(false);
     expect(pgidAlive(group, ago(10), () => ago(500))).toBe(true);
     expect(pgidAlive(group, ago(10), () => null)).toBe(true);
   });
 
-  it.if(process.platform === 'darwin')('reads the boot time on macOS', () => {
-    expect(bootTime()?.getTime()).toBeLessThan(Date.now());
+  it('the boot is no later than this process’s own start', () => {
+    const own = processStart(process.pid)?.getTime() ?? 0;
+    expect(bootTime()?.getTime()).toBeLessThanOrEqual(own);
   });
 
   it('the scheduler lock: held by its writer, free once the pid is reused or gone', () => {
@@ -83,10 +82,10 @@ describe('who wrote this pid (2026-12-31: a reboot gave the scheduler pid to ano
     history.close();
   });
 
-  it('start() records the machine time, whatever the job clock says', () => {
+  it('start() records this process’s own start, whatever the job clock or the time now', () => {
     const history = new History(':memory:');
     const id = history.start('fast', 'manual', null, '', new Date('2026-10-20T02:30:00Z'));
-    expect(Math.abs(Date.parse(history.get(id)?.pid_at ?? '') - Date.now())).toBeLessThan(5_000);
+    expect(history.get(id)?.pid_at).toBe(processStart(process.pid)?.toISOString() ?? '');
     expect(history.reapDead(new Date())).toBe(0);
     history.close();
   });

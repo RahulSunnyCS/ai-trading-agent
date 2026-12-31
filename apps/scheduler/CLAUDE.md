@@ -66,12 +66,12 @@ summary flags anything but `main`).
   restart; a manual `jobs run` does not count as history. Before its first tick it closes the
   rows a previous scheduler left open (`reapDead`, exit -2, interrupted), but only a row whose
   writer (`pid`) AND whose step's process group (`child_pgid`, recorded by the runner at each
-  spawn: steps run detached and outlive a stopped scheduler) are both gone (`rowAlive`). A pid counts only
-  for the process that wrote it (`src/process.ts`): one that started after the row's `pid_at`, or a
-  step group from before the last boot, is another program with a reused number; `scheduler.pid` is
-  judged the same way against the file's own time. An orphan
-  still running keeps its row open. Every tick reaps the same way, so an orphan that ends later is
-  closed then (and the trade monitor restarts). An orphan's exit code cannot be read, so even a
+  spawn: steps run detached and outlive a stopped scheduler) are both gone (`rowAlive`). A pid
+  counts only for the process that wrote it (`src/process.ts`): one that started after the row's
+  `pid_at` (the writer's own start), or a step group from before the last boot, is another program
+  with a reused number; `scheduler.pid` is judged the same way against the file's own time. An
+  orphan still running keeps its row open. Every tick reaps the same way, so an orphan that ends
+  later is closed then (and the trade monitor restarts). An orphan's exit code cannot be read, so even a
   normal exit is recorded as interrupted (-2).
 - `src/heartbeat.ts` / `src/watchdog.ts` — the loop writes `heartbeat.json` (state folder) after
   every tick; a second LaunchAgent (`scheduler-watchdog`, every 2 minutes, its own short-lived

@@ -5,9 +5,9 @@ import { readFileSync, statSync } from 'node:fs';
  * Is the process that wrote something still there? A pid alone cannot say: numbers are reused,
  * within minutes of a reboot (2026-12-31: the Claude app got the old scheduler's pid, so the new
  * scheduler refused to start and the live board's cut-off run read as running). Every check here
- * therefore also takes the instant the pid was written down: a process that started after it is
- * another one. A start or boot time that cannot be read counts as alive, since a second scheduler
- * or a repeated run is worse than a stuck one.
+ * therefore also takes an instant the writer was already running (its start, or the lock file's
+ * time): a process that started after it is another one. A start or boot time that cannot be read
+ * counts as alive, since a second scheduler or a repeated run is worse than a stuck one.
  */
 
 /** Allowance for `ps`'s whole seconds and small clock corrections. */
@@ -37,15 +37,12 @@ export function processStart(pid: number): Date | null {
   return out.status === 0 && Number.isFinite(at) ? new Date(at) : null;
 }
 
-/** When this machine booted; null when it cannot be read (or off macOS). */
+/**
+ * When this machine booted: the start of process 1, fixed like every process's start. Not
+ * `kern.boottime`, which macOS moves when the clock is corrected. Null when it cannot be read.
+ */
 export function bootTime(): Date | null {
-  if (process.platform !== 'darwin') return null;
-  const out = spawnSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], {
-    encoding: 'utf8',
-    timeout: 5_000,
-  });
-  const seconds = /\bsec = (\d+)/.exec(out.stdout ?? '')?.[1];
-  return seconds ? new Date(Number(seconds) * 1000) : null;
+  return processStart(1);
 }
 
 /** Does this process exist and, with `since`, was it already running then? */
@@ -59,9 +56,10 @@ export function pidAlive(
 }
 
 /**
- * Does any process of this group still exist (`kill(-pgid, 0)`: ESRCH = none)? With `since` (when
- * its run was recorded), a group from before the last boot is gone whatever has its number now. The leader's
- * start is no use here: a step begins after its run does, and a leader may exit before its group.
+ * Does any process of this group still exist (`kill(-pgid, 0)`: ESRCH = none)? With `since` (the
+ * start of the scheduler that spawned it), a group from before the last boot is gone whatever has
+ * its number now. The leader's start is no use here: a step begins after its run does, and a leader
+ * may exit before its group.
  */
 export function pgidAlive(pgid: number, since?: Date, boot: () => Date | null = bootTime): boolean {
   if (!Number.isInteger(pgid) || pgid <= 1) return false;
