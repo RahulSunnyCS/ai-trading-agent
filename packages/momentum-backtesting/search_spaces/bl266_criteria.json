@@ -1,0 +1,83 @@
+{
+  "written_before_running": "2026-12-30",
+  "name": "BL-266 criteria: add the weekly Rs 10,000 only when the portfolio is at a high or has just risen",
+  "rule": "Committed before the test runs. Never edited after results are seen: a change is a new file that names this one as superseded, with the reason.",
+  "reason": "Owner, 2026-12-30: Rs 10,000 a week; invest it only when the portfolio is at an all-time high, else keep it and invest the whole pile at the next high, split equally over the four strategies; or invest only when the last 2 or 3 weeks were positive.",
+  "base": {
+    "group": "b2e4bcdc91df443b89da1c5e2938ce29 (Four-Strategy Mix, BSE Tags, the headline on 2026-12-30)",
+    "sleeves": [
+      "3057fa8f2cb44b3bb42d24304c6a34ee",
+      "fa01213df35f4849b5cec2c91fe131d4",
+      "b6dcd4e3e10b4b518e115a1c2641a0c3",
+      "4052038db8984627a7dd172d77a9c33c"
+    ],
+    "settings": "each sleeve's saved settings unchanged: signal_delay 1, fri_close, itemised costs with 15 bps slippage, Rs 2 lakh, pre-tax",
+    "curve": "arm A of BL-265 (the headline unchanged). A deposit buys units of the four-sleeve book at that Friday's value, a quarter to each sleeve, paying the itemised buy cost."
+  },
+  "signal": "measured on the book's value per unit, so a deposit cannot create a high by itself. The high is counted from the plan's own start.",
+  "timing": "judged: the test uses the previous Friday's close and the money goes in at this Friday's close. Report only: the same Friday's close for both.",
+  "arms": {
+    "D": {
+      "label": "Rs 10,000 every week, whatever happens",
+      "role": "incumbent"
+    },
+    "H": {
+      "label": "All waiting money at an all-time high",
+      "role": "judged"
+    },
+    "P2": {
+      "label": "All waiting money when the last 2 weeks' return is above 0",
+      "role": "judged"
+    },
+    "P3": {
+      "label": "All waiting money when the last 3 weeks' return is above 0",
+      "role": "judged"
+    },
+    "DIP": {
+      "label": "The opposite of H: all waiting money when the book is 5% or more below its high",
+      "role": "report only"
+    }
+  },
+  "waiting_money": "judged: earns the liquid fund's return (generous to waiting). Report only: earns nothing.",
+  "metrics": [
+    "final wealth: units plus waiting money after the last week",
+    "worst fall of time-weighted total wealth (deposits stripped out)",
+    "average share of money waiting",
+    "matched-cash comparator M: D's plan with a constant share kept in the liquid fund, that share set to the arm's own average waiting share"
+  ],
+  "books": {
+    "all_fridays": "primary: each sleeve on every offset of its own cadence (4, 4, 4, 2), offsets blended, then the four sleeves blended, equal capital restored each April (choose.ensemble_curve)",
+    "as_followed": "the four sleeves at their saved offsets, blended the same way"
+  },
+  "windows": {
+    "how": "sweep.rolling_windows over weekly Fridays, years 3.0, step_weeks 13; every arm starts fresh in each window",
+    "period": "2017-01-01 to 2026-12-18"
+  },
+  "pass_rule": {
+    "applies_to": "H, P2 and P3, each against D on the all_fridays book",
+    "return_branch_all_must_hold": [
+      "higher final wealth in more than half of the windows",
+      "median final-wealth difference >= +0.5%",
+      "full period and as_followed full period: final wealth not lower"
+    ],
+    "risk_branch_all_must_hold": [
+      "median worst fall at least 3.0 points shallower",
+      "median final-wealth difference >= -1.0%",
+      "higher final wealth than its own matched-cash comparator M in more than half of the windows"
+    ],
+    "multiplicity": "three rules on one sample; a lone narrow pass is reported as such",
+    "otherwise": "kill; no second thresholds"
+  },
+  "descriptive_report": [
+    "the same rules on Nifty 50, an asset nobody selected, because the headline's in-sample return makes waiting look worse than it will be",
+    "longest wait and number of deposits",
+    "how the book did over the next 4 and 13 weeks after a signal week against after a no-signal week"
+  ],
+  "seen_before_writing": "BL-246's summary figures for A. No run of any deposit rule.",
+  "expectation": "H and P2/P3 end with slightly less money, because a rising book makes waiting cost more than it saves",
+  "will_not_run": [
+    "other look-backs or drawdown levels",
+    "taking money out on a signal",
+    "borrowing or larger deposits after falls"
+  ]
+}

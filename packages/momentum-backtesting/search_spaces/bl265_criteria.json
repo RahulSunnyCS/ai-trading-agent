@@ -1,0 +1,94 @@
+{
+  "written_before_running": "2026-12-30",
+  "name": "BL-265 criteria: sell a week before buying, and sell-only checks between rebalances",
+  "rule": "Committed before the test runs. Never edited after results are seen: a change is a new file that names this one as superseded, with the reason.",
+  "reason": "Owner, 2026-12-30: when a stock drops out this Friday, sell it now and buy the replacement next Friday; and between rebalances check every week and only sell what has fallen past rank 20-25.",
+  "base": {
+    "group": "b2e4bcdc91df443b89da1c5e2938ce29 (Four-Strategy Mix, BSE Tags, the headline on 2026-12-30)",
+    "sleeves": [
+      "3057fa8f2cb44b3bb42d24304c6a34ee",
+      "fa01213df35f4849b5cec2c91fe131d4",
+      "b6dcd4e3e10b4b518e115a1c2641a0c3",
+      "4052038db8984627a7dd172d77a9c33c"
+    ],
+    "settings": "each sleeve's saved settings unchanged: signal_delay 1, fri_close, itemised costs with 15 bps slippage, Rs 2 lakh, pre-tax"
+  },
+  "how_a_holding_is_dropped_today": "on the sleeve's own rebalance Friday, using the previous Friday's ranks: its sector is ranked past the category exit rank (19 / 14 / 12 / 15), OR it is no longer the sector's best stock (best two in sleeve 3), OR it left the pool. No sells on other weeks.",
+  "arms": {
+    "A": {
+      "label": "As followed",
+      "role": "incumbent"
+    },
+    "E": {
+      "label": "Early sell: names the plan will drop at rebalance Friday R are sold at the open of the first session after the signal Friday R-1; buys, top-ups and trims stay at Friday R's close",
+      "role": "judged"
+    },
+    "W": {
+      "label": "Weekly sell-only, today's line: every week, on the previous Friday's ranks, at Friday's close (Config.sell_every_week)",
+      "role": "judged"
+    },
+    "L": {
+      "label": "Weekly sell-only, looser line: on non-rebalance weeks sell only when every sector the stock belongs to is ranked worse than 25 on the previous Friday, or the stock has left the ranked pool; losing the sector's top spot is not a reason. Rebalance weeks unchanged",
+      "role": "judged"
+    },
+    "WM": {
+      "label": "W's line, every week, sold at the open of the first session after the signal Friday",
+      "role": "report only"
+    }
+  },
+  "cash": "money raised early earns nothing until the next rebalance, in every arm (cash in the Kite account). The liquid-fund return on that idle share is reported as an upper bound on what this understates.",
+  "look_ahead": "E and WM use Friday's ranks (known Friday evening) and fill at the next session's open; W and L use ranks one week old. A stock locked at the lower circuit or not trading that morning is not sold early; it waits for the usual Friday sale.",
+  "books": {
+    "all_fridays": "primary: each sleeve on every offset of its own cadence (4, 4, 4, 2), offsets blended, then the four sleeves blended, equal capital restored each April (choose.ensemble_curve)",
+    "as_followed": "the four sleeves at their saved offsets, blended the same way"
+  },
+  "validation_before_reading_results": [
+    "a direct engine call reproduces api._run_broad's equity exactly (full period and one window)",
+    "the patched buffer loop with no early sells reproduces A exactly",
+    "early sells priced at the rebalance Friday's own close reproduce A's equity on every non-rebalance week (the sell cost is only booked one row earlier)",
+    "the loose-line hook given today's ranks and today's line reproduces W exactly"
+  ],
+  "windows": {
+    "how": "sweep.rolling_windows over weekly Fridays, years 3.0, step_weeks 13; every arm starts fresh in each window",
+    "period": "2017-01-01 to 2026-12-18"
+  },
+  "pass_rule": {
+    "applies_to": "E, W and L, each against A on the all_fridays book",
+    "return_branch_all_must_hold": [
+      "higher CAGR in more than half of the windows AND higher Sharpe in more than half",
+      "median window CAGR difference >= +1.0 point",
+      "median window max-drawdown difference >= -3.0 points",
+      "deepest window drawdown at most 5.0 points deeper than A's"
+    ],
+    "risk_branch_all_must_hold": [
+      "median window max-drawdown difference >= +3.0 points (shallower)",
+      "median window CAGR difference >= -0.5 point",
+      "higher Sharpe in more than half of the windows"
+    ],
+    "and_in_either_branch": [
+      "full period after tax (slab 30%), all_fridays: CAGR difference >= 0 (return) / -0.5 point (risk)",
+      "as_followed full period pre-tax: the same"
+    ],
+    "multiplicity": "three arms are judged on one sample; a lone narrow pass is reported as such",
+    "if_pass": "report to the owner; changing live orders needs a separate yes",
+    "otherwise": "kill; no second thresholds"
+  },
+  "descriptive_report": [
+    "early / extra sells per sleeve",
+    "return from the early sale to the usual sale date of the names sold early (E), and over the next 1 and 4 weeks (W, L)",
+    "average idle cash share"
+  ],
+  "limits_known_before_running": [
+    "2017-2026 is the window the sleeves were selected on: in-sample for the base; the comparison is paired",
+    "extended (BSE) category tags are today's classification in every arm"
+  ],
+  "seen_before_writing": "BL-246 (A: 31.1% CAGR, -28.5%; names past the line by Thursday rose 2.4% over the next 4 weeks), TODO 3.9.23 (sell_every_week lost 8-15 points on an older default Broad), BL-084/085 stops. No run of E, W, L or WM on these sleeves.",
+  "expectation": "E near zero or slightly negative; W clearly negative; L between A and W",
+  "will_not_run": [
+    "price stops (BL-084, BL-085)",
+    "other lines than today's and 25",
+    "re-investing off-week proceeds",
+    "Monday close or same-Friday-close sells",
+    "re-tuning the sleeves"
+  ]
+}

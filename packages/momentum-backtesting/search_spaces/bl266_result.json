@@ -1,0 +1,594 @@
+{
+  "criteria": "bl266_criteria.json",
+  "period": ["2017-01-01", "2026-12-18"],
+  "code": "7eca274b875ad6cda58b4df79c5b3d5b3b4f8ae1",
+  "all_fridays": {
+    "full": {
+      "D": {
+        "wealth": 29571940.5949926,
+        "fall": -0.2845576313,
+        "waiting": 0.0,
+        "longest_wait": 0.0,
+        "deposits": 519.0,
+        "matched_wealth": 29571940.59499277,
+        "matched_fall": -0.2845576313
+      },
+      "H": {
+        "wealth": 27218441.17690596,
+        "fall": -0.2830208041,
+        "waiting": 0.1002206732,
+        "longest_wait": 108.0,
+        "deposits": 136.0,
+        "matched_wealth": 25615766.18658267,
+        "matched_fall": -0.2563307976
+      },
+      "P2": {
+        "wealth": 29440639.481343832,
+        "fall": -0.2842284911,
+        "waiting": 0.0120653767,
+        "longest_wait": 9.0,
+        "deposits": 339.0,
+        "matched_wealth": 29067094.168832682,
+        "matched_fall": -0.2811940024
+      },
+      "P3": {
+        "wealth": 29363888.90298646,
+        "fall": -0.2842655263,
+        "waiting": 0.0122255915,
+        "longest_wait": 8.0,
+        "deposits": 350.0,
+        "matched_wealth": 29060444.59924155,
+        "matched_fall": -0.2811492734
+      },
+      "DIP": {
+        "wealth": 29033008.51468841,
+        "fall": -0.2843335756,
+        "waiting": 0.0777607349,
+        "longest_wait": 46.0,
+        "deposits": 253.0,
+        "matched_wealth": 26456519.311302245,
+        "matched_fall": -0.2627132401
+      }
+    },
+    "windows": {
+      "D": {
+        "win_share": 0.0,
+        "median_wealth_diff": 0.0,
+        "worst_wealth_diff": 0.0,
+        "best_wealth_diff": 0.0,
+        "median_fall_diff": 0.0,
+        "beats_matched_share": 0.0,
+        "median_over_matched": -2.4424906541753444e-15,
+        "median_waiting": 0.0,
+        "full_wealth_diff": 0.0
+      },
+      "H": {
+        "win_share": 0.0,
+        "median_wealth_diff": -0.05679447590087772,
+        "worst_wealth_diff": -0.1151184694348526,
+        "best_wealth_diff": -0.000704436083508897,
+        "median_fall_diff": 0.009035974267308622,
+        "beats_matched_share": 0.5,
+        "median_over_matched": -0.0006262539156027258,
+        "median_waiting": 0.12536980607645748,
+        "full_wealth_diff": -0.0795855588349571
+      },
+      "P2": {
+        "win_share": 0.17857142857142858,
+        "median_wealth_diff": -0.003149840932524406,
+        "worst_wealth_diff": -0.006795687954716745,
+        "best_wealth_diff": 0.005022837116222423,
+        "median_fall_diff": 0.004984461343697066,
+        "beats_matched_share": 0.8571428571428571,
+        "median_over_matched": 0.01658006252270805,
+        "median_waiting": 0.041275409237822795,
+        "full_wealth_diff": -0.004440057399242914
+      },
+      "P3": {
+        "win_share": 0.25,
+        "median_wealth_diff": -0.005780623662955731,
+        "worst_wealth_diff": -0.0104658747946621,
+        "best_wealth_diff": 0.00909444257211045,
+        "median_fall_diff": 0.0022920536028640526,
+        "beats_matched_share": 0.8928571428571429,
+        "median_over_matched": 0.015444491107295621,
+        "median_waiting": 0.044449000110723974,
+        "full_wealth_diff": -0.007035442646647572
+      },
+      "DIP": {
+        "win_share": 0.14285714285714285,
+        "median_wealth_diff": -0.035537758690021404,
+        "worst_wealth_diff": -0.09321838790080839,
+        "best_wealth_diff": 0.008158651432165875,
+        "median_fall_diff": 0.005557984091744295,
+        "beats_matched_share": 0.75,
+        "median_over_matched": 0.019329349114679095,
+        "median_waiting": 0.175884938828079,
+        "full_wealth_diff": -0.018224440786123064
+      }
+    }
+  },
+  "as_followed": {
+    "full": {
+      "D": {
+        "wealth": 28957910.063041277,
+        "fall": -0.2903235642,
+        "waiting": 0.0,
+        "longest_wait": 0.0,
+        "deposits": 519.0,
+        "matched_wealth": 28957910.063041423,
+        "matched_fall": -0.2903235642
+      },
+      "H": {
+        "wealth": 26348697.653107364,
+        "fall": -0.288548694,
+        "waiting": 0.1271974254,
+        "longest_wait": 130.0,
+        "deposits": 134.0,
+        "matched_wealth": 24210131.633791342,
+        "matched_fall": -0.2538839507
+      },
+      "P2": {
+        "wealth": 28834799.995226666,
+        "fall": -0.2899680856,
+        "waiting": 0.0099967736,
+        "longest_wait": 9.0,
+        "deposits": 340.0,
+        "matched_wealth": 28555578.71972216,
+        "matched_fall": -0.2874999032
+      },
+      "P3": {
+        "wealth": 28774808.44834848,
+        "fall": -0.2899302769,
+        "waiting": 0.0122748892,
+        "longest_wait": 8.0,
+        "deposits": 349.0,
+        "matched_wealth": 28464616.691758305,
+        "matched_fall": -0.2868554722
+      },
+      "DIP": {
+        "wealth": 28416851.039390225,
+        "fall": -0.2900981293,
+        "waiting": 0.0758339705,
+        "longest_wait": 45.0,
+        "deposits": 266.0,
+        "matched_wealth": 26032389.56064836,
+        "matched_fall": -0.2687322443
+      }
+    },
+    "windows": {
+      "D": {
+        "win_share": 0.0,
+        "median_wealth_diff": 0.0,
+        "worst_wealth_diff": 0.0,
+        "best_wealth_diff": 0.0,
+        "median_fall_diff": 0.0,
+        "beats_matched_share": 0.0,
+        "median_over_matched": -1.8318679906315083e-15,
+        "median_waiting": 0.0,
+        "full_wealth_diff": 0.0
+      },
+      "H": {
+        "win_share": 0.07142857142857142,
+        "median_wealth_diff": -0.05316935198766809,
+        "worst_wealth_diff": -0.13524948015357285,
+        "best_wealth_diff": 0.14966999333007291,
+        "median_fall_diff": 0.010834865614797184,
+        "beats_matched_share": 0.5714285714285714,
+        "median_over_matched": 0.0032187617761635368,
+        "median_waiting": 0.12486821368124645,
+        "full_wealth_diff": -0.09010361605011086
+      },
+      "P2": {
+        "win_share": 0.21428571428571427,
+        "median_wealth_diff": -0.0026272590039585486,
+        "worst_wealth_diff": -0.00659072019078355,
+        "best_wealth_diff": 0.006080763719557458,
+        "median_fall_diff": 0.005403734249739223,
+        "beats_matched_share": 0.8928571428571429,
+        "median_over_matched": 0.015302811058652055,
+        "median_waiting": 0.03747491553189654,
+        "full_wealth_diff": -0.00425134505724345
+      },
+      "P3": {
+        "win_share": 0.2857142857142857,
+        "median_wealth_diff": -0.0050891943634603365,
+        "worst_wealth_diff": -0.009960811071808795,
+        "best_wealth_diff": 0.012444403532288595,
+        "median_fall_diff": 0.002924169164613688,
+        "beats_matched_share": 0.8928571428571429,
+        "median_over_matched": 0.014828490251222237,
+        "median_waiting": 0.04316767803044579,
+        "full_wealth_diff": -0.006323025877702615
+      },
+      "DIP": {
+        "win_share": 0.2857142857142857,
+        "median_wealth_diff": -0.03422644827086141,
+        "worst_wealth_diff": -0.09012519771783833,
+        "best_wealth_diff": 0.008269194652489098,
+        "median_fall_diff": 0.008037009949273699,
+        "beats_matched_share": 0.7142857142857143,
+        "median_over_matched": 0.022570904908421174,
+        "median_waiting": 0.16846787245996037,
+        "full_wealth_diff": -0.018684325715259464
+      }
+    }
+  },
+  "all_fridays, same Friday": {
+    "full": {
+      "D": {
+        "wealth": 29571940.5949926,
+        "fall": -0.2845576313,
+        "waiting": 0.0,
+        "longest_wait": 0.0,
+        "deposits": 519.0,
+        "matched_wealth": 29571940.59499277,
+        "matched_fall": -0.2845576313
+      },
+      "H": {
+        "wealth": 27538381.24499715,
+        "fall": -0.2829440513,
+        "waiting": 0.1014254566,
+        "longest_wait": 108.0,
+        "deposits": 136.0,
+        "matched_wealth": 25571388.73746955,
+        "matched_fall": -0.2559875104
+      },
+      "P2": {
+        "wealth": 29502651.238166247,
+        "fall": -0.2842322764,
+        "waiting": 0.0102323677,
+        "longest_wait": 9.0,
+        "deposits": 340.0,
+        "matched_wealth": 29143272.350492664,
+        "matched_fall": -0.2817056251
+      },
+      "P3": {
+        "wealth": 29397766.048358794,
+        "fall": -0.284184062,
+        "waiting": 0.0104292358,
+        "longest_wait": 8.0,
+        "deposits": 351.0,
+        "matched_wealth": 29135081.79728124,
+        "matched_fall": -0.2816506865
+      },
+      "DIP": {
+        "wealth": 29179716.0468887,
+        "fall": -0.2840617753,
+        "waiting": 0.0758805205,
+        "longest_wait": 46.0,
+        "deposits": 253.0,
+        "matched_wealth": 26528071.4473345,
+        "matched_fall": -0.2632460575
+      }
+    },
+    "windows": {
+      "D": {
+        "win_share": 0.0,
+        "median_wealth_diff": 0.0,
+        "worst_wealth_diff": 0.0,
+        "best_wealth_diff": 0.0,
+        "median_fall_diff": 0.0,
+        "beats_matched_share": 0.0,
+        "median_over_matched": -2.4424906541753444e-15,
+        "median_waiting": 0.0,
+        "full_wealth_diff": 0.0
+      },
+      "H": {
+        "win_share": 0.0,
+        "median_wealth_diff": -0.05400551744131227,
+        "worst_wealth_diff": -0.09451520359952748,
+        "best_wealth_diff": -0.0012213735856035912,
+        "median_fall_diff": 0.012145670255703067,
+        "beats_matched_share": 0.5357142857142857,
+        "median_over_matched": 0.006128853348413288,
+        "median_waiting": 0.13102815557254066,
+        "full_wealth_diff": -0.06876651680883572
+      },
+      "P2": {
+        "win_share": 0.2857142857142857,
+        "median_wealth_diff": -0.00072620336802659,
+        "worst_wealth_diff": -0.003945539022728206,
+        "best_wealth_diff": 0.0022557436889572013,
+        "median_fall_diff": 0.005131520260555633,
+        "beats_matched_share": 0.8928571428571429,
+        "median_over_matched": 0.01611919390958083,
+        "median_waiting": 0.035912602677322755,
+        "full_wealth_diff": -0.0023430777768466138
+      },
+      "P3": {
+        "win_share": 0.07142857142857142,
+        "median_wealth_diff": -0.004256379583446823,
+        "worst_wealth_diff": -0.008116641125163193,
+        "best_wealth_diff": 0.0019112827537668409,
+        "median_fall_diff": 0.004034991046029113,
+        "beats_matched_share": 0.8928571428571429,
+        "median_over_matched": 0.012288441628387048,
+        "median_waiting": 0.03909840420443873,
+        "full_wealth_diff": -0.005889858532425851
+      },
+      "DIP": {
+        "win_share": 0.17857142857142858,
+        "median_wealth_diff": -0.03128188720474567,
+        "worst_wealth_diff": -0.08365603488407414,
+        "best_wealth_diff": 0.007203722004025748,
+        "median_fall_diff": 0.0053137461916538675,
+        "beats_matched_share": 0.8928571428571429,
+        "median_over_matched": 0.026912729943102454,
+        "median_waiting": 0.17032486460115345,
+        "full_wealth_diff": -0.01326340240823809
+      }
+    }
+  },
+  "all_fridays, waiting money earns nothing": {
+    "full": {
+      "D": {
+        "wealth": 29571940.5949926,
+        "fall": -0.2845576313,
+        "waiting": 0.0,
+        "longest_wait": 0.0,
+        "deposits": 519.0,
+        "matched_wealth": 29571940.59499277,
+        "matched_fall": -0.2845576313
+      },
+      "H": {
+        "wealth": 26477050.25634054,
+        "fall": -0.3057256238,
+        "waiting": 0.0986047931,
+        "longest_wait": 108.0,
+        "deposits": 136.0,
+        "matched_wealth": 25675400.648824185,
+        "matched_fall": -0.2567910737
+      },
+      "P2": {
+        "wealth": 29408172.386274133,
+        "fall": -0.2842432125,
+        "waiting": 0.0120634722,
+        "longest_wait": 9.0,
+        "deposits": 339.0,
+        "matched_wealth": 29067173.222166985,
+        "matched_fall": -0.2811945341
+      },
+      "P3": {
+        "wealth": 29332473.596567057,
+        "fall": -0.2842803626,
+        "waiting": 0.0122239426,
+        "longest_wait": 8.0,
+        "deposits": 350.0,
+        "matched_wealth": 29060513.030008722,
+        "matched_fall": -0.2811497338
+      },
+      "DIP": {
+        "wealth": 28846002.064765535,
+        "fall": -0.2843468986,
+        "waiting": 0.077836131,
+        "longest_wait": 46.0,
+        "deposits": 253.0,
+        "matched_wealth": 26453653.886361826,
+        "matched_fall": -0.2626918695
+      }
+    },
+    "windows": {
+      "D": {
+        "win_share": 0.0,
+        "median_wealth_diff": 0.0,
+        "worst_wealth_diff": 0.0,
+        "best_wealth_diff": 0.0,
+        "median_fall_diff": 0.0,
+        "beats_matched_share": 0.0,
+        "median_over_matched": -2.4424906541753444e-15,
+        "median_waiting": 0.0,
+        "full_wealth_diff": 0.0
+      },
+      "H": {
+        "win_share": 0.0,
+        "median_wealth_diff": -0.06362331019204243,
+        "worst_wealth_diff": -0.15789742736608603,
+        "best_wealth_diff": -0.022891673381112976,
+        "median_fall_diff": 0.008708409588916888,
+        "beats_matched_share": 0.35714285714285715,
+        "median_over_matched": -0.01287924314129496,
+        "median_waiting": 0.12449283154301236,
+        "full_wealth_diff": -0.10465631529018138
+      },
+      "P2": {
+        "win_share": 0.17857142857142858,
+        "median_wealth_diff": -0.004052938774522397,
+        "worst_wealth_diff": -0.007866474356262754,
+        "best_wealth_diff": 0.00404881404021129,
+        "median_fall_diff": 0.004787360223673376,
+        "beats_matched_share": 0.8214285714285714,
+        "median_over_matched": 0.015593384035632263,
+        "median_waiting": 0.041271089144633635,
+        "full_wealth_diff": -0.0055379594785943675
+      },
+      "P3": {
+        "win_share": 0.21428571428571427,
+        "median_wealth_diff": -0.006491480554208784,
+        "worst_wealth_diff": -0.01163322584178994,
+        "best_wealth_diff": 0.007728670719350905,
+        "median_fall_diff": 0.0021339236407004747,
+        "beats_matched_share": 0.8571428571428571,
+        "median_over_matched": 0.014773159582781803,
+        "median_waiting": 0.04445258969261573,
+        "full_wealth_diff": -0.008097777609701096
+      },
+      "DIP": {
+        "win_share": 0.10714285714285714,
+        "median_wealth_diff": -0.04290956440751542,
+        "worst_wealth_diff": -0.10653588670319913,
+        "best_wealth_diff": 0.006404593936154335,
+        "median_fall_diff": 0.005459833180730567,
+        "beats_matched_share": 0.6785714285714286,
+        "median_over_matched": 0.014813359110021906,
+        "median_waiting": 0.17599831792812687,
+        "full_wealth_diff": -0.024548220902012363
+      }
+    }
+  },
+  "Nifty 50": {
+    "full": {
+      "D": {
+        "wealth": 9007784.593786933,
+        "fall": -0.3456772919,
+        "waiting": 0.0,
+        "longest_wait": 0.0,
+        "deposits": 519.0,
+        "matched_wealth": 9007784.593786873,
+        "matched_fall": -0.3456772919
+      },
+      "H": {
+        "wealth": 8642914.154231545,
+        "fall": -0.3336531881,
+        "waiting": 0.0524957013,
+        "longest_wait": 60.0,
+        "deposits": 107.0,
+        "matched_wealth": 8916983.630884524,
+        "matched_fall": -0.3298438292
+      },
+      "P2": {
+        "wealth": 8992637.33921422,
+        "fall": -0.3410385808,
+        "waiting": 0.0105891433,
+        "longest_wait": 9.0,
+        "deposits": 309.0,
+        "matched_wealth": 8989614.376375047,
+        "matched_fall": -0.3425075924
+      },
+      "P3": {
+        "wealth": 8979472.38239899,
+        "fall": -0.341601627,
+        "waiting": 0.0138475751,
+        "longest_wait": 13.0,
+        "deposits": 305.0,
+        "matched_wealth": 8984008.095959218,
+        "matched_fall": -0.3415297845
+      },
+      "DIP": {
+        "wealth": 9063423.521106055,
+        "fall": -0.3379617971,
+        "waiting": 0.1318179529,
+        "longest_wait": 58.0,
+        "deposits": 198.0,
+        "matched_wealth": 8776519.146829875,
+        "matched_fall": -0.3053439526
+      }
+    },
+    "windows": {
+      "D": {
+        "win_share": 0.0,
+        "median_wealth_diff": 0.0,
+        "worst_wealth_diff": 0.0,
+        "best_wealth_diff": 0.0,
+        "median_fall_diff": 0.0,
+        "beats_matched_share": 0.0,
+        "median_over_matched": -2.3869795029440866e-15,
+        "median_waiting": 0.0,
+        "full_wealth_diff": 0.0
+      },
+      "H": {
+        "win_share": 0.03571428571428571,
+        "median_wealth_diff": -0.02520625313217839,
+        "worst_wealth_diff": -0.0754017214670234,
+        "best_wealth_diff": 0.0008503268022757027,
+        "median_fall_diff": 0.02604173527035747,
+        "beats_matched_share": 0.07142857142857142,
+        "median_over_matched": -0.02174300365936549,
+        "median_waiting": 0.17231916713753126,
+        "full_wealth_diff": -0.040506123981589814
+      },
+      "P2": {
+        "win_share": 0.21428571428571427,
+        "median_wealth_diff": -0.0019354472611948226,
+        "worst_wealth_diff": -0.0045535683027294604,
+        "best_wealth_diff": 0.006743019167094744,
+        "median_fall_diff": 0.003911366735566968,
+        "beats_matched_share": 0.5714285714285714,
+        "median_over_matched": 0.0010467525405569722,
+        "median_waiting": 0.038417194672223993,
+        "full_wealth_diff": -0.0016815738004170022
+      },
+      "P3": {
+        "win_share": 0.03571428571428571,
+        "median_wealth_diff": -0.00269003313221039,
+        "worst_wealth_diff": -0.008005714159677546,
+        "best_wealth_diff": 0.0041801777695029685,
+        "median_fall_diff": 0.003713905743606749,
+        "beats_matched_share": 0.6428571428571429,
+        "median_over_matched": 0.0024594670226835147,
+        "median_waiting": 0.05144002850193461,
+        "full_wealth_diff": -0.003143082640704953
+      },
+      "DIP": {
+        "win_share": 0.6428571428571429,
+        "median_wealth_diff": 0.003272716766775541,
+        "worst_wealth_diff": -0.02062415675401663,
+        "best_wealth_diff": 0.03358396253582585,
+        "median_fall_diff": 0.019496265396070855,
+        "beats_matched_share": 0.75,
+        "median_over_matched": 0.016887589607797904,
+        "median_waiting": 0.1964861786434534,
+        "full_wealth_diff": 0.006176760416484628
+      }
+    }
+  },
+  "judged": {
+    "H": {
+      "return_branch": false,
+      "risk_branch": false,
+      "verdict": "kill"
+    },
+    "P2": {
+      "return_branch": false,
+      "risk_branch": false,
+      "verdict": "kill"
+    },
+    "P3": {
+      "return_branch": false,
+      "risk_branch": false,
+      "verdict": "kill"
+    }
+  },
+  "book_after_signal": {
+    "H 4w": {
+      "signal": 0.02542037719377731,
+      "no_signal": 0.02216219970746698,
+      "n": [135, 381]
+    },
+    "H 13w": {
+      "signal": 0.12139786466793087,
+      "no_signal": 0.06012677529967768,
+      "n": [132, 375]
+    },
+    "P2 4w": {
+      "signal": 0.023652737726155035,
+      "no_signal": 0.021813275955254802,
+      "n": [337, 179]
+    },
+    "P2 13w": {
+      "signal": 0.08165435622841447,
+      "no_signal": 0.06559356228375463,
+      "n": [331, 176]
+    },
+    "P3 4w": {
+      "signal": 0.021291401100235745,
+      "no_signal": 0.026552856969958894,
+      "n": [347, 169]
+    },
+    "P3 13w": {
+      "signal": 0.08159247030534866,
+      "no_signal": 0.06465111532798037,
+      "n": [342, 165]
+    },
+    "DIP 4w": {
+      "signal": 0.02285583999373076,
+      "no_signal": 0.023167382096163404,
+      "n": [253, 263]
+    },
+    "DIP 13w": {
+      "signal": 0.055784570432907896,
+      "no_signal": 0.09613469460569889,
+      "n": [252, 255]
+    }
+  }
+}
