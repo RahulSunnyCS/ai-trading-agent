@@ -39,6 +39,7 @@ import {
 } from './deploy-plan.js';
 import { deployList, placements, staleExport } from './deploy-quantity.js';
 import { describe, dumpHtml, safeScreenshot } from './diagnose.js';
+import { readLiveWithBrokers } from './live-brokers.js';
 import { openLive } from './live-ready.js';
 import { hhmm, setupSheet } from './live-sheet.js';
 import { changedSinceUpload, readSavedList, savedListProblem } from './saved-list.js';
@@ -95,8 +96,8 @@ async function readLive(
   await openLive(page, `${site.url}/live`);
   await livePage.header(page).waitFor({ timeout: 30_000 });
   await livePage.anyRowCount(page).waitFor({ timeout: 30_000 });
-  // the broker count renders after the rows; not shown in time = unread (planDeploy refuses)
-  if (opts.brokers) await livePage.brokerCountLoaded(page, 20_000).catch(() => undefined);
+  // the broker count; not read = null (planDeploy refuses)
+  if (opts.brokers) return readLiveWithBrokers(page, site);
   return parseLive(await page.evaluate(() => document.body.innerText));
 }
 

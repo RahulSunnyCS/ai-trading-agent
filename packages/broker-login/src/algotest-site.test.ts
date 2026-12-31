@@ -85,6 +85,10 @@ describe('the AlgoTest sites', () => {
 describe('what reads the Shoonya site', () => {
   it("the broker sheet's row may say Shoonya or Finvasia, never another broker", () => {
     assert.equal(isBrokerRow('Shoonya - SOMEONE', 'finvasia'), true);
+    // no alias on the account: the bare name (2026-12-30)
+    assert.equal(isBrokerRow('Shoonya', 'finvasia'), true);
+    assert.equal(isBrokerRow('Shoonya Partner', 'finvasia'), false);
+    assert.equal(isBrokerRow('Shoonya', 'angelone'), false);
     assert.equal(isBrokerRow('Finvasia - SOMEONE', 'finvasia'), true);
     assert.equal(isBrokerRow('Shoonya - SOMEONE', 'angelone'), false);
   });

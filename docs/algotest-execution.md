@@ -315,7 +315,8 @@ tool, the stored sign of `StopLoss`, and whether yesterday's setting reads inact
 `/login` has one button, "Connect your Shoonya account", to
 `https://api.shoonya.com/OAuthlogin/authorize/oauth?client_id=Algotest`, which returns to
 `/sso-shoonya?code=…`; the page posts the code to the API and is then signed in. Its broker is
-`Broker.ShoonyaPartner`. Payments are enabled in its configuration, so a plan or credits may be
+`Broker.ShoonyaPartner` (signed in, 2026-12-30: /live has no "Broker Login n/m"; `GET /brokers` gives its
+`logged_until`; the plan shown allows 4 deployed strategies). Payments are enabled in its configuration, so a plan or credits may be
 needed there. How the jobs use it: `packages/broker-login/CLAUDE.md`, "Two AlgoTest sites".
 
 ## Pending actions → moved

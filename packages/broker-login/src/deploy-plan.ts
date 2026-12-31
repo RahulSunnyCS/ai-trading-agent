@@ -121,7 +121,9 @@ const SHEET_LABELS: Record<string, readonly string[]> = { finvasia: ['Finvasia',
 /** Is this line of the broker sheet `broker`'s row ("<label> - <account holder>")? */
 export function isBrokerRow(line: string, broker: string): boolean {
   const labels = SHEET_LABELS[broker] ?? [BROKER_LABELS[broker] ?? broker];
-  return labels.some((l) => line.startsWith(`${l} - `));
+  // no " - <holder>" when the account has no alias (shoonya.algotest.in's My Brokers, 2026-12-30)
+  const first = (line.split('\n')[0] ?? '').trim();
+  return labels.some((l) => first === l || first === `${l} -` || first.startsWith(`${l} - `));
 }
 
 export interface BrokerSheetCheck {
@@ -150,9 +152,17 @@ export function checkBrokerSheet(text: string, wanted: readonly string[]): Broke
       continue;
     }
     const rest = lines.slice(at + 1);
-    const end = rest.findIndex((l) => l.includes(' - ') || l === 'Cancel');
-    if (!rest.slice(0, end < 0 ? rest.length : end).includes('LOGGED IN'))
-      out.notLoggedIn.push(label);
+    const end = rest.findIndex(
+      (l) =>
+        l.includes(' - ') ||
+        l === 'Cancel' ||
+        Object.keys(BROKER_LABELS).some((other) => isBrokerRow(l, other)),
+    );
+    // the row's own badge is the first one: never a later broker's
+    const badge = rest
+      .slice(0, end < 0 ? rest.length : end)
+      .find((l) => /^(LOGGED[ _]?(IN|OUT)|(RE-?)?LOG ?IN)$/i.test(l));
+    if (badge !== 'LOGGED IN') out.notLoggedIn.push(label);
   }
   return out;
 }
@@ -266,10 +276,40 @@ export function stillDeployed(name: string, live: LiveState, cards: DeployedCard
 export function brokerRefusal(live: LiveState): string | null {
   // "0/0" is the placeholder the page shows before its real count: also unread, never "logged out"
   if (live.brokersLoggedIn === null || live.brokersTotal === 0)
-    return 'could not read the broker count on AlgoTest /live (no "Broker Login n/m" on the page)';
+    return 'could not read the broker count on AlgoTest /live (no "Broker Login n/m" on the page, nor a usable answer from its broker list)';
   if (live.brokersLoggedIn < 1)
     return `no broker logged in on AlgoTest (Broker Login ${live.brokersLoggedIn}/${live.brokersTotal})`;
   return null;
+}
+
+/**
+ * The broker count from `GET /brokers`, for a site whose /live has no "Broker Login n/m"
+ * (shoonya.algotest.in, 2026-12-30): a broker is logged in while its `logged_until` (UTC, written
+ * without a zone) is ahead. Only the site's own accounts (`brokerIds`) count: another broker's login
+ * says nothing about them. An answer without one stays unread, so it is still refused.
+ */
+export function withBrokersAnswer(
+  live: LiveState,
+  json: unknown,
+  brokerIds: readonly string[],
+  now = new Date(),
+): LiveState {
+  if (live.brokersLoggedIn !== null && live.brokersTotal) return live;
+  const list = (json as { brokers?: unknown } | null)?.brokers;
+  if (!Array.isArray(list)) return live;
+  const linked = (list as Array<Record<string, unknown>>).filter(
+    (b) => b?.deleted !== true && brokerIds.includes(String(b?.broker)),
+  );
+  if (!linked.length) return live;
+  const until = (b: Record<string, unknown>) =>
+    typeof b.logged_until === 'string'
+      ? Date.parse(b.logged_until.replace(/(Z|[+-]\d\d:?\d\d)?$/, (z) => z || 'Z'))
+      : Number.NaN;
+  return {
+    ...live,
+    brokersLoggedIn: linked.filter((b) => until(b) > now.getTime()).length,
+    brokersTotal: linked.length,
+  };
 }
 
 /** "Broker Login n/m", also split over lines or spaced ("Broker Login\n2 / 2"). */

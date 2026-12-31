@@ -300,8 +300,11 @@ set the GitHub repository variable of the same name too, or the backup login kee
 - Not covered there: the trade monitor (says so) and the stop button (its report says to square off by hand).
 - First signed in on 2026-12-28, 18:52: the evening upload saved three strategies there (plan shown: 4 deploys).
   /live is covered by "Enter your telegram account" until one is linked: `openLive` (`src/live-ready.ts`) has any
-  click behind it close it with its own X. Still unseen: the broker sheet ("Shoonya - " or "Finvasia - " accepted),
-  its `GET /brokers` (`Broker.ShoonyaPartner`) and how long a session lasts.
+  click behind it close it with its own X. Still unseen: the broker sheet ("Shoonya - ", "Finvasia - " or the bare
+  "Shoonya" accepted) and how long a session lasts.
+- Its /live shows no "Broker Login n/m" (2026-12-30: that morning's activation was refused over it). The deployer and the
+  morning login read the login from `GET /brokers` there (`src/live-brokers.ts`: `logged_until`, UTC, ahead of now; only the site's own `brokerId`);
+  an answer that cannot be read is still refused.
 
 ## AlgoTest daily book stop (2026-11-27)
 
