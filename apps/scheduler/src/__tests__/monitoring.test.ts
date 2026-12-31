@@ -198,7 +198,7 @@ describe('BL-143: the trade monitor job', () => {
     history.close();
   });
 
-  it('an old history file gets child_pgid on open, and opening it again adds nothing', () => {
+  it('an old history file gets child_pgid and pid_at on open, and opening it again adds nothing', () => {
     const dir = mkdtempSync(join(tmpdir(), 'bl143-alter-'));
     const path = join(dir, 'scheduler.db');
     const a = new History(path);
@@ -206,12 +206,14 @@ describe('BL-143: the trade monitor job', () => {
     a.close();
     const db = new Database(path);
     db.exec('ALTER TABLE runs DROP COLUMN child_pgid');
+    db.exec('ALTER TABLE runs DROP COLUMN pid_at');
     db.close();
     // the first opener adds it, the second finds it (a true race is caught as "duplicate column")
     const one = new History(path);
     const two = new History(path);
     expect(two.get(two.start('x', 'manual', null, '', new Date()))).toMatchObject({
       child_pgid: null,
+      pid_at: expect.any(String),
     });
     one.close();
     two.close();

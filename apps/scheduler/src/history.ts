@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { pgidAlive, pidAlive } from './process.js';
 
 /**
  * Run history in a local SQLite file — not the DuckDB catalog, so recording a
@@ -23,6 +24,11 @@ export interface RunRow {
   attempts: number;
   /** the scheduler (or `jobs run`) process that wrote the row */
   pid: number | null;
+  /**
+   * The machine's own time when `pid` was recorded (never the injectable job clock): a process that
+   * started later only has the same number. null on rows from before 2026-12-31.
+   */
+  pid_at: string | null;
   /**
    * The process group of the step running now (the runner spawns each step detached, in its own
    * group, so it outlives a scheduler that stops): null before the first step or for a builtin.
@@ -83,11 +89,15 @@ export class History {
       log_path TEXT NOT NULL,
       error TEXT
     )`);
-    // BL-143: added later; older files get the column once.
+    // Added later (child_pgid BL-143, pid_at 2026-12-31); older files get each column once.
     const columns = this.db.query('PRAGMA table_info(runs)').all() as Array<{ name: string }>;
-    if (!columns.some((c) => c.name === 'child_pgid')) {
+    for (const [name, type] of [
+      ['child_pgid', 'INTEGER'],
+      ['pid_at', 'TEXT'],
+    ]) {
+      if (columns.some((c) => c.name === name)) continue;
       try {
-        this.db.exec('ALTER TABLE runs ADD COLUMN child_pgid INTEGER');
+        this.db.exec(`ALTER TABLE runs ADD COLUMN ${name} ${type}`);
       } catch (error) {
         // two processes opened an old file at once: the other one added it first
         if (!/duplicate column/i.test(String(error))) throw error;
@@ -352,8 +362,8 @@ export class History {
   ): number {
     const row = this.db
       .query(
-        `INSERT INTO runs (job, trigger, scheduled_for, started_at, pid, log_path)
-         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO runs (job, trigger, scheduled_for, started_at, pid, pid_at, log_path)
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       )
       .get(
         job,
@@ -361,6 +371,7 @@ export class History {
         scheduledFor?.toISOString() ?? null,
         at.toISOString(),
         process.pid,
+        new Date().toISOString(),
         logPath,
       ) as {
       id: number;
@@ -414,12 +425,12 @@ export class History {
    */
   reapDead(
     at: Date,
-    alive: (pid: number) => boolean = pidAlive,
-    groupAlive: (pgid: number) => boolean = pgidAlive,
+    alive: (pid: number, since?: Date) => boolean = pidAlive,
+    groupAlive: (pgid: number, since?: Date) => boolean = pgidAlive,
   ): number {
     const rows = this.db
-      .query('SELECT id, pid, child_pgid FROM runs WHERE ended_at IS NULL')
-      .all() as Array<Pick<RunRow, 'id' | 'pid' | 'child_pgid'>>;
+      .query('SELECT id, pid, child_pgid, pid_at FROM runs WHERE ended_at IS NULL')
+      .all() as Array<Pick<RunRow, 'id' | 'pid' | 'child_pgid' | 'pid_at'>>;
     let reaped = 0;
     for (const row of rows) {
       if (rowAlive(row, alive, groupAlive)) continue;
@@ -459,32 +470,18 @@ export class History {
   }
 }
 
-/** Is an open run's work still there: its writer, or its step's process group? */
+/**
+ * Is an open run's work still there: its writer, or its step's process group? Both are asked with
+ * the time the pid was recorded, so a number another program has since been given does not count (`process.ts`).
+ */
 export function rowAlive(
-  row: Pick<RunRow, 'pid' | 'child_pgid'>,
-  alive: (pid: number) => boolean = pidAlive,
-  groupAlive: (pgid: number) => boolean = pgidAlive,
+  row: Pick<RunRow, 'pid' | 'child_pgid' | 'pid_at'>,
+  alive: (pid: number, since?: Date) => boolean = pidAlive,
+  groupAlive: (pgid: number, since?: Date) => boolean = pgidAlive,
 ): boolean {
-  if (row.pid !== null && alive(row.pid)) return true;
-  return row.child_pgid !== null && row.child_pgid !== undefined && groupAlive(row.child_pgid);
-}
-
-/** Does any process of this group still exist (`kill(-pgid, 0)`: ESRCH = none)? */
-export function pgidAlive(pgid: number): boolean {
-  if (!Number.isInteger(pgid) || pgid <= 1) return false;
-  try {
-    process.kill(-pgid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-export function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
+  const since = row.pid_at ? new Date(row.pid_at) : undefined;
+  if (row.pid !== null && alive(row.pid, since)) return true;
+  return (
+    row.child_pgid !== null && row.child_pgid !== undefined && groupAlive(row.child_pgid, since)
+  );
 }

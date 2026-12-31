@@ -75,9 +75,9 @@ export interface LoopOptions {
   alerts: AlertSink;
   tickMs?: number;
   /** Whether a run row's pid still lives; tests pass a fake. */
-  pidAlive?: (pid: number) => boolean;
+  pidAlive?: (pid: number, since?: Date) => boolean;
   /** Whether a run row's step process group still lives; tests pass a fake. */
-  pgidAlive?: (pgid: number) => boolean;
+  pgidAlive?: (pgid: number, since?: Date) => boolean;
   /** Called after every tick; `serve` writes the watchdog's heartbeat. */
   onTick?: () => void;
 }
